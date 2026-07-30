@@ -1,0 +1,31 @@
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+
+import { Category } from './schemas/category.schema';
+
+@Injectable()
+export class CategoriesService {
+  constructor(
+    @InjectModel(Category.name)
+    private categoryModel: Model<Category>,
+  ) {}
+
+  create(data: any) {
+    return this.categoryModel.create(data);
+  }
+
+  findAll() {
+    return this.categoryModel.find();
+  }
+
+  findById(id: string) {
+    return this.categoryModel.findById(id);
+  }
+
+  findByName(name: string) {
+    return this.categoryModel.findOne({
+      name,
+    });
+  }
+}
