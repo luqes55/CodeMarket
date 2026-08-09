@@ -1,101 +1,131 @@
-# compiled output
-**/dist
-**/node_modules
-**/build
+# ==========================================
+# Dependencies
+# ==========================================
 
-# Logs
-**/logs
-*.log
-**/npm-debug.log*
-**/pnpm-debug.log*
-**/yarn-debug.log*
-**/yarn-error.log*
-**/lerna-debug.log*
+node_modules/
+.pnp/
+.pnp.*
 
-# OS
-**/DS_Store
+# Yarn
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
 
+
+# ==========================================
+# Build / Compiled output
+# ==========================================
+
+dist/
+build/
+
+
+# ==========================================
+# Next.js
+# ==========================================
+
+.next/
+out/
+
+
+# ==========================================
+# TypeScript
+# ==========================================
+
+*.tsbuildinfo
+
+
+# ==========================================
 # Tests
-**/coverage
-**/nyc_output
+# ==========================================
 
-# IDEs and editors
-**/idea
-**/project
-**/classpath
-**/c9/
-**/launch
-**/settings/
-**/sublime-workspace
+coverage/
+.nyc_output/
 
-# IDE - VSCode
-**/vscode/*
-**/settings.json
-**/tasks.json
-**/launch.json
-**/extensions.json
 
-# dotenv environment variable files
-**/.env
-**/.env.development.local
-**/.env.test.local
-**/.env.production.local
-**/.env.local
+# ==========================================
+# Logs
+# ==========================================
 
-# temp directory
-**/temp
-**/tmp
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
 
+
+# ==========================================
+# Environment variables / Secrets
+# ==========================================
+
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+
+# ==========================================
+# Temporary files
+# ==========================================
+
+temp/
+tmp/
+
+
+# ==========================================
 # Runtime data
-**/pids
-**/pid
-**/seed
-**/pid.lock
+# ==========================================
 
-# Diagnostic reports (https://nodejs.org/api/report.html)
-**/report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+pids/
+*.pid
+*.seed
+*.pid.lock
 
 
-#-------------- Frontend --------------
+# ==========================================
+# Diagnostic reports
+# ==========================================
 
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+report.*.json
 
-# dependencies
-**/node_modules
-**/pnp
-**/pnp.*
-**/yarn/*
-**/patches
-**/plugins
-**/releases
-**/versions
 
-# testing
-**/coverage
+# ==========================================
+# Operating system files
+# ==========================================
 
-# next.js
-**/.next/
-**/out/
+.DS_Store
+Thumbs.db
 
-# production
-**/build
 
-# misc
-**/DS_Store
-**/pem
+# ==========================================
+# IDEs / Editors
+# ==========================================
 
-# debug
-**/npm-debug.log*
-**/yarn-debug.log*
-**/yarn-error.log*
-**/pnpm-debug.log*
+.idea/
+.vscode/
+*.iml
 
-# env files (can opt-in for committing if needed)
-**/env*
+# Editor temporary files
+*.swp
+*.swo
+*~
 
-# vercel
-**/vercel
 
-# typescript
-**/.tsbuildinfo
-**/next-env.d.ts
+# ==========================================
+# Vercel
+# ==========================================
+
+.vercel/
+
+
+# ==========================================
+# Certificates / Private keys
+# ==========================================
+
+*.pem
+*.key
