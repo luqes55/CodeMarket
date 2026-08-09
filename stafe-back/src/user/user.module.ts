@@ -1,18 +1,14 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
-import {
-  User,
-  UserSchema,
-} from './schemas/user.schemas';
-
+import { UsersController } from './user.controller';
 import { UsersService } from './user.service';
+import { User, UserSchema } from './schemas/user.schemas';
 
+import { ClerkModule } from '../clerk/clerk.module';
 
 @Module({
-
   imports: [
-
     MongooseModule.forFeature([
       {
         name: User.name,
@@ -20,17 +16,19 @@ import { UsersService } from './user.service';
       },
     ]),
 
+    ClerkModule,
   ],
 
+  controllers: [
+    UsersController,
+  ],
 
   providers: [
     UsersService,
   ],
 
-
   exports: [
     UsersService,
   ],
-
 })
 export class UsersModule {}
