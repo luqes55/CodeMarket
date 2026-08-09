@@ -53,11 +53,9 @@ export class ClerkGuard implements CanActivate {
 
 
     } catch (error) {
+      console.error('CLERK VERIFY ERROR:', error);
 
-      throw new UnauthorizedException(
-        'Invalid token'
-      );
-
+      throw new UnauthorizedException('Invalid token');
     }
   }
 }
