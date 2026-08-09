@@ -1,11 +1,13 @@
-import { Button } from "@/components/ui/button";
-
-export default function Home() {
+export default function HomePage() {
   return (
-    <main>
-      <h1>Market Santa Fe</h1>
-      <p>Bienvenido a la plataforma.</p>
-      <Button> Esto es un boton</Button>
-    </main>
+    <section className="container mx-auto px-4 py-10">
+      <h1 className="text-3xl font-bold">
+        Bienvenido a Stafe Market
+      </h1>
+
+      <p className="mt-4 text-muted-foreground">
+        Encuentra negocios, productos y servicios cerca de ti.
+      </p>
+    </section>
   );
 }
