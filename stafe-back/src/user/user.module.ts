@@ -6,29 +6,31 @@ import { UsersService } from './user.service';
 import { User, UserSchema } from './schemas/user.schemas';
 
 import { ClerkModule } from '../clerk/clerk.module';
+import { AdminGuard } from '../clerk/admin.guard';
 
-@Module({
-  imports: [
-    MongooseModule.forFeature([
-      {
-        name: User.name,
-        schema: UserSchema,
-      },
-    ]),
+    @Module({
+      imports: [
+        MongooseModule.forFeature([
+          {
+            name: User.name,
+            schema: UserSchema,
+          },
+        ]),
 
-    ClerkModule,
-  ],
+        ClerkModule,
+      ],
 
-  controllers: [
-    UsersController,
-  ],
+      controllers: [
+        UsersController,
+      ],
 
-  providers: [
-    UsersService,
-  ],
-
-  exports: [
-    UsersService,
-  ],
-})
-export class UsersModule {}
+      providers: [
+        UsersService,
+        AdminGuard,
+      ],
+      
+      exports: [
+        UsersService,
+      ],
+    })
+    export class UsersModule {}

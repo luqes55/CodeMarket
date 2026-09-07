@@ -9,6 +9,8 @@ import { Model } from 'mongoose';
 
 import { Product } from './schemas/product.schema';
 import { BusinessesService } from '../business/business.service';
+import { CategoriesService } from '../categories/category.service';
+import { validateCustomFields } from '../common/utils/validate-custom-fields.util';
 
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -22,6 +24,7 @@ export class ProductsService {
     private readonly productModel: Model<Product>,
 
     private readonly businessesService: BusinessesService,
+    private readonly categoriesService: CategoriesService,
   ) {}
 
 
@@ -56,9 +59,24 @@ export class ProductsService {
     }
 
 
-    return product;
+    return { product, business };
   }
 
+
+  private async buildCustomFields(
+    businessCategoryId: string,
+    rawCustomFields: Record<string, any> = {},
+  ) {
+    const category = await this.categoriesService.findById(
+      businessCategoryId,
+    );
+
+    if (!category) {
+      throw new NotFoundException('Category not found');
+    }
+
+    return validateCustomFields(category.itemFields, rawCustomFields);
+  }
 
 
   async create(
@@ -80,9 +98,17 @@ export class ProductsService {
       );
     }
 
+    const { customFields, ...rest } = data;
+
+    const validatedCustomFields = await this.buildCustomFields(
+      business.category.toString(),
+      customFields,
+    );
+
 
     return this.productModel.create({
-      ...data,
+      ...rest,
+      customFields: validatedCustomFields,
       business: business._id,
     });
   }
@@ -118,16 +144,32 @@ export class ProductsService {
     clerkId: string,
   ) {
 
-    await this.validateOwnership(
+    const { business } = await this.validateOwnership(
       id,
       clerkId,
     );
+
+    const { customFields, ...rest } = data;
+
+    let validatedCustomFields: Record<string, any> | undefined;
+
+    if (customFields) {
+      validatedCustomFields = await this.buildCustomFields(
+        business.category.toString(),
+        customFields,
+      );
+    }
 
 
     return this.productModel
       .findByIdAndUpdate(
         id,
-        data,
+        {
+          ...rest,
+          ...(validatedCustomFields
+            ? { customFields: validatedCustomFields }
+            : {}),
+        },
         {
           new: true,
         },

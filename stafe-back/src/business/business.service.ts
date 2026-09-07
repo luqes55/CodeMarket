@@ -1,9 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 
 import { Business } from './schemas/business.schema';
 import { UsersService } from '../user/user.service';
+import { CategoriesService } from '../categories/category.service';
+import { validateCustomFields } from '../common/utils/validate-custom-fields.util';
 
 @Injectable()
 export class BusinessesService {
@@ -12,7 +14,21 @@ export class BusinessesService {
     private businessModel: Model<Business>,
 
     private usersService: UsersService,
+    private categoriesService: CategoriesService,
   ) {}
+
+  private async buildCustomFields(
+    categoryId: string,
+    rawCustomFields: Record<string, any> = {},
+  ) {
+    const category = await this.categoriesService.findById(categoryId);
+
+    if (!category) {
+      throw new NotFoundException('Category not found');
+    }
+
+    return validateCustomFields(category.businessFields, rawCustomFields);
+  }
 
   async create(data: any, clerkId: string) {
     const user = await this.usersService.findByClerkId(clerkId);
@@ -21,8 +37,16 @@ export class BusinessesService {
       throw new Error('User not found');
     }
 
+    const { customFields, ...rest } = data;
+
+    const validatedCustomFields = await this.buildCustomFields(
+      rest.category,
+      customFields,
+    );
+
     return this.businessModel.create({
-      ...data,
+      ...rest,
+      customFields: validatedCustomFields,
       owner: user._id,
     });
   }
@@ -58,9 +82,37 @@ export class BusinessesService {
   }
 
   async update(id: string, data: any) {
-    return this.businessModel.findByIdAndUpdate(id, data, {
-      new: true,
-    });
+    const { customFields, ...rest } = data;
+
+    let validatedCustomFields: Record<string, any> | undefined;
+
+    if (customFields) {
+      const existing = await this.businessModel.findById(id);
+
+      if (!existing) {
+        throw new NotFoundException('Business not found');
+      }
+
+      const categoryId = rest.category ?? existing.category.toString();
+
+      validatedCustomFields = await this.buildCustomFields(
+        categoryId,
+        customFields,
+      );
+    }
+
+    return this.businessModel.findByIdAndUpdate(
+      id,
+      {
+        ...rest,
+        ...(validatedCustomFields
+          ? { customFields: validatedCustomFields }
+          : {}),
+      },
+      {
+        new: true,
+      },
+    );
   }
 
   async findOwnerBusiness(

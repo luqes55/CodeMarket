@@ -20,11 +20,10 @@ export class User {
 
   @Prop({
     enum: [
-      'CUSTOMER',
-      'BUSINESS_OWNER',
+      'Cliente',
       'ADMIN',
     ],
-    default: 'CUSTOMER',
+    default: 'Cliente',
   })
   role: string;
 

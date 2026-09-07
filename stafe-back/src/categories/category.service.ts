@@ -16,7 +16,7 @@ export class CategoriesService {
   }
 
   findAll() {
-    return this.categoryModel.find();
+    return this.categoryModel.find({ active: true });
   }
 
   findById(id: string) {
@@ -26,6 +26,12 @@ export class CategoriesService {
   findByName(name: string) {
     return this.categoryModel.findOne({
       name,
+    });
+  }
+
+  update(id: string, data: any) {
+    return this.categoryModel.findByIdAndUpdate(id, data, {
+      new: true,
     });
   }
 }
