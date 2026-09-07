@@ -1,5 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString } from 'class-validator';
+import {
+  IsMongoId,
+  IsObject,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 
 export class CreateBusinessDto {
   @ApiProperty({
@@ -27,7 +32,22 @@ export class CreateBusinessDto {
   address: string;
 
   @ApiProperty({
-    example: '66abc123',
+    example: '66abc123456789abcdef0123',
+    description: 'ID de la categoría existente en MongoDB',
   })
+  @IsMongoId()
   category: string;
+
+  @ApiProperty({
+    example: {
+      checkInTime: '15:00',
+      hasParking: true,
+    },
+    description:
+      'Valores para los campos dinámicos definidos en la categoría (businessFields)',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  customFields?: Record<string, any>;
 }

@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Types } from 'mongoose';
+import { Schema as MongooseSchema, Types } from 'mongoose';
 
 @Schema({
   timestamps: true,
@@ -40,6 +40,14 @@ export class Business {
     default: true,
   })
   active: boolean;
+
+  // Campos dinámicos definidos por category.businessFields
+  // Ej: { checkInTime: '15:00', hasParking: true }
+  @Prop({
+    type: MongooseSchema.Types.Mixed,
+    default: {},
+  })
+  customFields: Record<string, any>;
 }
 
 export const BusinessSchema = SchemaFactory.createForClass(Business);

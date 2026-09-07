@@ -9,6 +9,10 @@ import { SeedsModule } from './seed/seeds.module';
 import { BusinessesModule } from './business/business.module';
 import { ProductsModule } from './products/products.module';
 import { ImagesModule } from './images/images.module';
+import { PostsModule } from './posts/posts.module';
+import { LikesModule } from './likes/likes.module';
+import { CommentsModule } from './comments/comments.module';
+import { AdminModule } from './admin/admin.module';
 import process from 'process';
 
 @Module({
@@ -26,6 +30,10 @@ import process from 'process';
     BusinessesModule,
     ProductsModule,
     ImagesModule,
+    PostsModule,
+    LikesModule,
+    CommentsModule,
+    AdminModule,
   ],
 })
 export class AppModule {}
