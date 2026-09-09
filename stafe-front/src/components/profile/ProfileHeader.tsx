@@ -1,6 +1,7 @@
+
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 
 import { User } from "@/types/user";
@@ -16,20 +17,49 @@ interface EditProfileForm {
   phone: string;
 }
 
+type ImageViewer =
+  | {
+      type: "avatar" | "cover";
+      url: string;
+      alt: string;
+    }
+  | null;
+
 export default function ProfileHeader({
   user,
   onUserUpdated,
 }: ProfileHeaderProps) {
   const { getToken } = useAuth();
 
-  const [isEditing, setIsEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const avatarInputRef =
+    useRef<HTMLInputElement>(null);
 
-  const [form, setForm] = useState<EditProfileForm>({
-    name: user.name || "",
-    phone: user.phone || "",
-  });
+  const coverInputRef =
+    useRef<HTMLInputElement>(null);
+
+  const [isEditing, setIsEditing] =
+    useState(false);
+
+  const [saving, setSaving] =
+    useState(false);
+
+  const [uploadingAvatar, setUploadingAvatar] =
+    useState(false);
+
+  const [uploadingCover, setUploadingCover] =
+    useState(false);
+
+  const [error, setError] =
+    useState("");
+
+  const [imageViewer, setImageViewer] =
+    useState<ImageViewer>(null);
+
+  const [form, setForm] =
+    useState<EditProfileForm>({
+      name: user.name || "",
+      phone: user.phone || "",
+    });
 
   function handleChange(
     field: keyof EditProfileForm,
@@ -80,17 +110,20 @@ export default function ProfileHeader({
         );
       }
 
-      const updatedUser = await apiFetch<User>(
-        token,
-        "/users/me",
-        {
-          method: "PUT",
-          body: JSON.stringify({
-            name: form.name.trim(),
-            phone: form.phone.trim() || undefined,
-          }),
-        },
-      );
+      const updatedUser =
+        await apiFetch<User>(
+          token,
+          "/users/me",
+          {
+            method: "PUT",
+            body: JSON.stringify({
+              name: form.name.trim(),
+              phone:
+                form.phone.trim() ||
+                undefined,
+            }),
+          },
+        );
 
       onUserUpdated(updatedUser);
 
@@ -111,17 +144,296 @@ export default function ProfileHeader({
     }
   }
 
+  async function handleAvatarChange(
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) {
+    const file =
+      event.target.files?.[0];
+
+    if (!file) {
+      return;
+    }
+
+    setError("");
+
+    try {
+      setUploadingAvatar(true);
+
+      const token = await getToken();
+
+      if (!token) {
+        throw new Error(
+          "No se pudo obtener el token de autenticación.",
+        );
+      }
+
+      const formData = new FormData();
+
+      formData.append("file", file);
+
+      const updatedUser =
+        await apiFetch<User>(
+          token,
+          "/users/me/avatar",
+          {
+            method: "POST",
+            body: formData,
+          },
+        );
+
+      onUserUpdated(updatedUser);
+    } catch (error) {
+      console.error(
+        "Error actualizando avatar:",
+        error,
+      );
+
+      setError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo actualizar el avatar.",
+      );
+    } finally {
+      setUploadingAvatar(false);
+
+      if (avatarInputRef.current) {
+        avatarInputRef.current.value = "";
+      }
+    }
+  }
+
+  async function handleCoverChange(
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) {
+    const file =
+      event.target.files?.[0];
+
+    if (!file) {
+      return;
+    }
+
+    setError("");
+
+    try {
+      setUploadingCover(true);
+
+      const token = await getToken();
+
+      if (!token) {
+        throw new Error(
+          "No se pudo obtener el token de autenticación.",
+        );
+      }
+
+      const formData = new FormData();
+
+      formData.append("file", file);
+
+      const updatedUser =
+        await apiFetch<User>(
+          token,
+          "/users/me/cover",
+          {
+            method: "POST",
+            body: formData,
+          },
+        );
+
+      onUserUpdated(updatedUser);
+    } catch (error) {
+      console.error(
+        "Error actualizando portada:",
+        error,
+      );
+
+      setError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo actualizar la portada.",
+      );
+    } finally {
+      setUploadingCover(false);
+
+      if (coverInputRef.current) {
+        coverInputRef.current.value = "";
+      }
+    }
+  }
+
+  function openImageViewer(
+    type: "avatar" | "cover",
+  ) {
+    if (type === "avatar" && user.avatar?.url) {
+      setImageViewer({
+        type: "avatar",
+        url: user.avatar.url,
+        alt: `Avatar de ${user.name}`,
+      });
+
+      return;
+    }
+
+    if (
+      type === "cover" &&
+      user.coverImage?.url
+    ) {
+      setImageViewer({
+        type: "cover",
+        url: user.coverImage.url,
+        alt: "Portada del perfil",
+      });
+    }
+  }
+
+  function closeImageViewer() {
+    setImageViewer(null);
+  }
+
+  useEffect(() => {
+    function handleKeyDown(
+      event: KeyboardEvent,
+    ) {
+      if (
+        event.key === "Escape" &&
+        imageViewer
+      ) {
+        closeImageViewer();
+      }
+    }
+
+    window.addEventListener(
+      "keydown",
+      handleKeyDown,
+    );
+
+    return () => {
+      window.removeEventListener(
+        "keydown",
+        handleKeyDown,
+      );
+    };
+  }, [imageViewer]);
+
   return (
     <>
       <section className="overflow-hidden rounded-2xl border bg-white shadow-sm">
         {/* Portada */}
-        <div className="h-32 bg-gradient-to-r from-slate-800 to-slate-600" />
+        <div className="relative h-32">
+          {user.coverImage?.url ? (
+            <button
+              type="button"
+              onClick={() =>
+                openImageViewer("cover")
+              }
+              className="group absolute inset-0 h-full w-full cursor-zoom-in"
+              aria-label="Ver portada en grande"
+            >
+              <img
+                src={user.coverImage.url}
+                alt="Portada del perfil"
+                className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+              />
+
+              <span className="absolute inset-0 flex items-center justify-center bg-black/0 text-sm font-medium text-white opacity-0 transition group-hover:bg-black/20 group-hover:opacity-100">
+                Ver imagen
+              </span>
+            </button>
+          ) : (
+            <div className="h-full w-full bg-gradient-to-r from-slate-800 to-slate-600" />
+          )}
+
+          {/* Botón cambiar portada */}
+          <button
+            type="button"
+            onClick={() =>
+              coverInputRef.current?.click()
+            }
+            disabled={uploadingCover}
+            className="absolute right-4 top-4 z-10 rounded-lg bg-black/50 px-3 py-2 text-sm font-medium text-white backdrop-blur transition hover:bg-black/70 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {uploadingCover
+              ? "Subiendo..."
+              : "Cambiar portada"}
+          </button>
+
+          <input
+            ref={coverInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleCoverChange}
+          />
+        </div>
 
         {/* Información */}
         <div className="px-6 pb-6">
           {/* Avatar */}
-          <div className="-mt-12 flex h-24 w-24 items-center justify-center rounded-full border-4 border-white bg-slate-200 text-3xl font-bold text-slate-600 shadow">
-            {user.name?.charAt(0).toUpperCase() || "U"}
+          <div className="-mt-12">
+            <div className="relative h-24 w-24">
+              {user.avatar?.url ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    openImageViewer("avatar")
+                  }
+                  className="group relative flex h-24 w-24 cursor-zoom-in items-center justify-center overflow-hidden rounded-full border-4 border-white bg-slate-200 text-3xl font-bold text-slate-600 shadow"
+                  aria-label="Ver avatar en grande"
+                >
+                  <img
+                    src={user.avatar.url}
+                    alt={`Avatar de ${user.name}`}
+                    className="h-full w-full object-cover"
+                  />
+
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/50 text-xs font-medium text-white opacity-0 transition group-hover:opacity-100">
+                    Ver
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    avatarInputRef.current?.click()
+                  }
+                  disabled={uploadingAvatar}
+                  className="relative flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-slate-200 text-3xl font-bold text-slate-600 shadow"
+                >
+                  {user.name
+                    ?.charAt(0)
+                    .toUpperCase() || "U"}
+
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/50 text-xs font-medium text-white opacity-0 transition hover:opacity-100">
+                    {uploadingAvatar
+                      ? "Subiendo..."
+                      : "Cambiar"}
+                  </span>
+                </button>
+              )}
+
+              {/* Botón cambiar avatar */}
+              {user.avatar?.url && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    avatarInputRef.current?.click()
+                  }
+                  disabled={uploadingAvatar}
+                  className="absolute -bottom-1 -right-1 z-10 rounded-full bg-slate-900 px-2 py-1 text-[10px] font-medium text-white shadow transition hover:bg-slate-700 disabled:opacity-60"
+                >
+                  {uploadingAvatar
+                    ? "..."
+                    : "Editar"}
+                </button>
+              )}
+            </div>
+
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleAvatarChange}
+            />
           </div>
 
           <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -147,10 +459,17 @@ export default function ProfileHeader({
               Editar perfil
             </button>
           </div>
+
+          {/* Error */}
+          {error && (
+            <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+              {error}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* Modal */}
+      {/* Modal editar perfil */}
       {isEditing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
@@ -266,6 +585,39 @@ export default function ProfileHeader({
                   : "Guardar cambios"}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+
+      {/* Visor de imágenes */}
+      {imageViewer && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-4"
+          onClick={closeImageViewer}
+        >
+          {/* Botón cerrar */}
+          <button
+            type="button"
+            onClick={closeImageViewer}
+            className="absolute right-6 top-6 z-20 flex h-12 w-12 items-center justify-center rounded-full bg-black/60 text-3xl text-white transition hover:bg-black/80"
+            aria-label="Cerrar imagen"
+          >
+            ×
+          </button>
+
+          {/* Imagen */}
+          <div
+            className="flex h-full w-full items-center justify-center"
+            onClick={(event) =>
+              event.stopPropagation()
+            }
+          >
+            <img
+              src={imageViewer.url}
+              alt={imageViewer.alt}
+              className="max-h-[95vh] max-w-[95vw] object-contain shadow-2xl"
+            />
           </div>
         </div>
       )}

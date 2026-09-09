@@ -66,7 +66,7 @@ export default function PerfilPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-gray-50 p-8">
+      <main className="min-h-screen bg-gray-50 p-2">
         <div className="mx-auto max-w-4xl">
           <div className="rounded-2xl border bg-white p-8 shadow-sm">
             <p className="text-gray-500">
@@ -80,7 +80,7 @@ export default function PerfilPage() {
 
   if (error) {
     return (
-      <main className="min-h-screen bg-gray-50 p-8">
+      <main className="min-h-screen bg-gray-50 p-2">
         <div className="mx-auto max-w-4xl">
           <div className="rounded-2xl border border-red-200 bg-red-50 p-6">
             <h1 className="font-semibold text-red-700">
@@ -98,7 +98,7 @@ export default function PerfilPage() {
 
   if (!user) {
     return (
-      <main className="min-h-screen bg-gray-50 p-8">
+      <main className="min-h-screen bg-gray-50 p-2">
         <div className="mx-auto max-w-4xl">
           <div className="rounded-2xl border bg-white p-6 shadow-sm">
             <p className="text-gray-500">
@@ -111,7 +111,7 @@ export default function PerfilPage() {
   }
 
   return (
-    <main className="min-h-screen bg-gray-50 p-8">
+    <main className="min-h-screen bg-gray-50 p-2">
       <div className="mx-auto max-w-4xl">
         <ProfileHeader
           user={user}

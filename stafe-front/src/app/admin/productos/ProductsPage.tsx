@@ -1,7 +1,7 @@
-
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useAuth } from "@clerk/nextjs";
 import {
   CheckCircle2,
   Eye,
@@ -14,6 +14,8 @@ import {
 import { adminFetch, AdminProduct } from "@/lib/admin-api";
 
 export default function ProductsPage() {
+  const { getToken } = useAuth();
+
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -24,13 +26,11 @@ export default function ProductsPage() {
   useEffect(() => {
     const loadProducts = async () => {
       try {
-        const response = await fetch("/api/admin/token");
+        const token = await getToken();
 
-        if (!response.ok) {
-          throw new Error("No se pudo obtener el token");
+        if (!token) {
+          throw new Error("No se pudo obtener el token de autenticación");
         }
-
-        const { token } = await response.json();
 
         const data = await adminFetch<AdminProduct[]>(
           token,
@@ -46,7 +46,7 @@ export default function ProductsPage() {
     };
 
     loadProducts();
-  }, []);
+  }, [getToken]);
 
   const filteredProducts = useMemo(() => {
     const value = search.trim().toLowerCase();

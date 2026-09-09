@@ -7,12 +7,19 @@ export async function apiFetch<T>(
     process.env.NEXT_PUBLIC_API_URL ||
     "http://localhost:3001/api";
 
+  const isFormData =
+    init?.body instanceof FormData;
+
   const response = await fetch(
     `${baseUrl.replace(/\/$/, "")}/${path.replace(/^\//, "")}`,
     {
       ...init,
       headers: {
-        "Content-Type": "application/json",
+        ...(isFormData
+          ? {}
+          : {
+              "Content-Type": "application/json",
+            }),
         Authorization: `Bearer ${token}`,
         ...(init?.headers || {}),
       },
