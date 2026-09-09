@@ -6,6 +6,7 @@ import { ProductsController } from './products.controller';
 import { ProductsService } from './products.service';
 
 import { BusinessesModule } from '../business/business.module';
+import { CategoriesModule } from '../categories/category.module';
 import { ClerkModule } from '../clerk/clerk.module';
 
 @Module({
@@ -18,6 +19,7 @@ import { ClerkModule } from '../clerk/clerk.module';
     ]),
 
     BusinessesModule,
+    CategoriesModule,
     ClerkModule,
   ],
 
