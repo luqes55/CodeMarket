@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { Geist } from "next/font/google";
 import { cn } from "@/lib/utils";
-import AppChrome from "@/components/admin/AppChrome";
 import UserSync from "@/components/ui/UserSync";
 import { ClerkProvider } from "@clerk/nextjs";
 
@@ -19,7 +18,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <html lang="es" className={cn("font-sans", geist.variable)}>
         <body>
           <UserSync />
-          <AppChrome />
           {children}
         </body>
       </html>

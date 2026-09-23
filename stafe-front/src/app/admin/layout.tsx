@@ -47,6 +47,7 @@ export default async function AdminLayout({
       <div className="min-h-screen md:pl-[272px]">
         <AdminHeader />
         <main className="px-4 pb-8 pt-5 sm:px-6 lg:px-8">
+          
           {children}
         </main>
       </div>
