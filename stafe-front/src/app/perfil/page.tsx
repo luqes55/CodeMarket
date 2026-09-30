@@ -8,6 +8,8 @@ import { User } from "@/types/user";
 
 import ProfileHeader from "@/components/profile/ProfileHeader";
 import ProfileInfo from "@/components/profile/ProfileInfo";
+import ProfilePosts from "@/components/profile/ProfilePosts";
+import ProfileTabs from "@/components/profile/ProfileTabs";
 
 export default function PerfilPage() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
@@ -66,7 +68,7 @@ export default function PerfilPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-gray-50 p-2">
+      <main className="min-h-screen bg-gray-50">
         <div className="mx-auto max-w-4xl">
           <div className="rounded-2xl border bg-white p-8 shadow-sm">
             <p className="text-gray-500">
@@ -98,7 +100,7 @@ export default function PerfilPage() {
 
   if (!user) {
     return (
-      <main className="min-h-screen bg-gray-50 p-2">
+      <main className="min-h-screen bg-gray-50">
         <div className="mx-auto max-w-4xl">
           <div className="rounded-2xl border bg-white p-6 shadow-sm">
             <p className="text-gray-500">
@@ -111,14 +113,14 @@ export default function PerfilPage() {
   }
 
   return (
-    <main className="min-h-screen bg-gray-50 p-2">
+    <main className="min-h-screen bg-gray-50 ">
       <div className="mx-auto max-w-4xl">
         <ProfileHeader
           user={user}
           onUserUpdated={setUser}
         />
 
-        <ProfileInfo user={user} />
+        <ProfileTabs user={user} />
       </div>
     </main>
   );

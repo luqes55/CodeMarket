@@ -4,6 +4,7 @@ import { Geist } from "next/font/google";
 import { cn } from "@/lib/utils";
 import UserSync from "@/components/ui/UserSync";
 import { ClerkProvider } from "@clerk/nextjs";
+import AppChrome from "@/components/admin/AppChrome";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 
@@ -18,7 +19,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <html lang="es" className={cn("font-sans", geist.variable)}>
         <body>
           <UserSync />
-          {children}
+          <AppChrome>
+            {children}
+          </AppChrome>
+          
         </body>
       </html>
     </ClerkProvider>

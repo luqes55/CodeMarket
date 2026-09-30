@@ -2,7 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
+import { BadgeCheck } from "lucide-react";
 import { User } from "@/types/user";
 
 interface PublicProfileHeaderProps {
@@ -80,6 +80,8 @@ export default function PublicProfileHeader({
     };
   }, [imageViewer]);
 
+  console.log("PUBLIC USER:", user);
+
   return (
     <>
       <section className="overflow-hidden rounded-2xl border bg-white shadow-sm">
@@ -112,14 +114,12 @@ export default function PublicProfileHeader({
         {/* Información */}
         <div className="px-6 pb-6">
           {/* Avatar */}
-          <div className="-mt-12">
+          <div className="relative z-10 -mt-12">
             {user.avatar?.url ? (
               <button
                 type="button"
-                onClick={() =>
-                  openImageViewer("avatar")
-                }
-                className="group relative flex h-24 w-24 cursor-zoom-in items-center justify-center overflow-hidden rounded-full border-4 border-white bg-slate-200 text-3xl font-bold text-slate-600 shadow"
+                onClick={() => openImageViewer("avatar")}
+                className="group relative flex h-24 w-24 cursor-zoom-in items-center justify-center overflow-hidden rounded-full border-4 border-white bg-white shadow"
                 aria-label="Ver avatar en grande"
               >
                 <img
@@ -132,28 +132,32 @@ export default function PublicProfileHeader({
                   Ver
                 </span>
               </button>
+
+                
             ) : (
-              <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-slate-200 text-3xl font-bold text-slate-600 shadow">
-                {user.name
-                  ?.charAt(0)
-                  .toUpperCase() || "U"}
+              <div className="relative h-24 w-24 overflow-hidden rounded-full border-4 border-white bg-white shadow">
+                <img
+                  src="/images/default-avatar.jfif"
+                  alt={`Avatar genérico de ${user.name}`}
+                  className="h-full w-full object-cover"
+                />
+
               </div>
             )}
           </div>
-
+        
           {/* Datos públicos */}
-          <div className="mt-4">
+          <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold text-gray-900">
               {user.name}
             </h1>
 
-            <p className="mt-1 text-sm text-gray-500">
-              @{user.username}
-            </p>
-
-            <span className="mt-3 inline-flex rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-700">
-              {user.role}
-            </span>
+            {user.isVerified && (
+              <BadgeCheck
+                className="size-6 text-[#13c4c9]"
+                aria-label="Usuario verificado"
+              />
+            )}
           </div>
         </div>
       </section>

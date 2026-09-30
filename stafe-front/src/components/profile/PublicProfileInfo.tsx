@@ -1,5 +1,6 @@
 
 import { User } from "@/types/user";
+import { BadgeCheck } from "lucide-react";
 
 interface PublicProfileInfoProps {
   user: User;
@@ -27,6 +28,13 @@ export default function PublicProfileInfo({
           <p className="text-sm text-gray-500">
             Nombre de usuario
           </p>
+
+          {user.isVerified && (
+            <BadgeCheck
+              className="size-6 shrink-0 text-[#13c4c9]"
+              aria-label="Usuario verificado"
+            />
+          )}
 
           <p className="mt-1 font-medium text-gray-900">
             @{user.username}

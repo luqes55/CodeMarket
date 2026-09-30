@@ -1,10 +1,11 @@
-
 import { notFound } from "next/navigation";
 
 import PublicProfileHeader from "@/components/profile/PublicProfileHeader";
 import PublicProfileInfo from "@/components/profile/PublicProfileInfo";
+import PublicProfilePosts from "@/components/profile/PublicProfilePosts";
 
 import { User } from "@/types/user";
+import ProfileTabs from "@/components/profile/ProfileTabs";
 
 interface PublicProfilePageProps {
   params: Promise<{
@@ -31,9 +32,7 @@ async function getPublicProfile(
   }
 
   if (!response.ok) {
-    throw new Error(
-      "No se pudo cargar el perfil.",
-    );
+    throw new Error("No se pudo cargar el perfil.");
   }
 
   return response.json();
@@ -44,19 +43,18 @@ export default async function PublicProfilePage({
 }: PublicProfilePageProps) {
   const { username } = await params;
 
-  const user =
-    await getPublicProfile(username);
+  const user = await getPublicProfile(username);
 
   if (!user) {
     notFound();
   }
 
   return (
-    <main className="min-h-screen bg-gray-50 px-4 py-8">
+    <main className="min-h-screen bg-gray-50">
       <div className="mx-auto max-w-5xl">
         <PublicProfileHeader user={user} />
 
-        <PublicProfileInfo user={user} />
+        <ProfileTabs user={user} isPublic />
       </div>
     </main>
   );

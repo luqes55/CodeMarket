@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useAuth } from "@clerk/nextjs";
 import PostCard, { Post } from "./PostCard";
 
 interface BackendPost {
@@ -13,6 +14,7 @@ interface BackendPost {
     _id: string;
     name?: string;
     email?: string;
+    username?: string;
   };
 
   business?: {
@@ -36,6 +38,10 @@ interface BackendPost {
 interface FeedResponse {
   posts: BackendPost[];
   nextCursor: string | null;
+}
+
+interface CurrentUser {
+  _id: string;
 }
 
 const API_URL =
@@ -75,35 +81,32 @@ function formatDate(date: string) {
 }
 
 function mapPost(post: BackendPost): Post {
-  const name =
+  const authorName =
     post.business?.name ||
     post.author?.name ||
     "Usuario";
 
   return {
     id: post._id,
-
-    businessName: name,
-
-    businessAvatar:
-      "https://images.unsplash.com/photo-1497366811353-6870744d04b2?w=200&q=80",
-
-    createdAt: formatDate(post.createdAt),
-
+    authorId: post.author?._id || post.business?._id || "",
+    authorModel: post.authorModel,
+    authorName: authorName,
+    authorUsername: post.author?.username || "",
+    authorAvatar:"/images/default-avatar.jfif",
+    businessId: post.business?._id,
     content: post.content,
-
-    image:
-      post.images?.[0] ||
-      "https://images.unsplash.com/photo-1500534623283-312aade485b7?w=1200&q=85",
-
+    images: post.images ?? [],
+    createdAt: formatDate(post.createdAt),
     likes: post.likesCount ?? 0,
-
     comments: post.commentsCount ?? 0,
   };
 }
 
 export default function FeedList() {
+  const { getToken, isLoaded, isSignedIn } = useAuth();
+
   const [posts, setPosts] = useState<Post[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
 
@@ -113,6 +116,31 @@ export default function FeedList() {
     try {
       setLoading(true);
       setError(null);
+
+      
+
+      let userId: string | null = null;
+
+      if (isLoaded && isSignedIn) {
+        const token = await getToken();
+
+        if (token) {
+          const userResponse = await fetch(`${API_URL}/users/me`, {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            cache: "no-store",
+          });
+
+          if (userResponse.ok) {
+            const user: CurrentUser = await userResponse.json();
+
+            userId = user._id;
+            setCurrentUserId(user._id);
+          }
+        }
+      }
 
       const response = await fetch(
         `${API_URL}/posts/feed?limit=10`,
@@ -130,7 +158,19 @@ export default function FeedList() {
 
       const data: FeedResponse = await response.json();
 
-      setPosts(data.posts.map(mapPost));
+      const mappedPosts = data.posts.map((post) => {
+        const mappedPost = mapPost(post);
+
+        return {
+          ...mappedPost,
+          isOwnPost:
+            post.authorModel === "User" &&
+            !!userId &&
+            post.author?._id === userId,
+        };
+      });
+
+      setPosts(mappedPosts);
     } catch (err) {
       console.error(
         "Error cargando publicaciones:",
@@ -148,8 +188,10 @@ export default function FeedList() {
   }
 
   useEffect(() => {
+    if (!isLoaded) return;
+
     loadPosts();
-  }, []);
+  }, [isLoaded, isSignedIn]);
 
   if (loading) {
     return (

@@ -2,15 +2,21 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
-import { Pencil, Trash2, UserPlus } from "lucide-react";
+import {
+  BadgeCheck,
+  Pencil,
+  Trash2,
+  UserPlus,
+} from "lucide-react";
 
 interface User {
   _id: string;
   clerkId: string;
   name?: string;
   email?: string;
-  role: "Cliente"| "ADMIN";
+  role: "Cliente" | "ADMIN";
   phone?: string;
+  isVerified: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -319,6 +325,66 @@ export default function UsersPage() {
     }
   };
 
+  const toggleVerification = async (user: User) => {
+    try {
+      setError("");
+
+      const token = await getToken();
+
+      if (!token) {
+        throw new Error(
+          "No se pudo obtener el token de autenticación."
+        );
+      }
+
+      const response = await fetch(
+        `http://localhost:3001/api/users/${user._id}/verification`,
+        {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            isVerified: !user.isVerified,
+          }),
+        }
+      );
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(
+          data?.message ||
+            `Error actualizando verificación (${response.status})`
+        );
+      }
+
+      setUsers((currentUsers) =>
+        currentUsers.map((currentUser) =>
+          currentUser._id === user._id
+            ? {
+                ...currentUser,
+                isVerified: data.isVerified,
+              }
+            : currentUser
+        )
+      );
+    } catch (err) {
+      console.error(
+        "Error actualizando verificación:",
+        err
+      );
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo actualizar la verificación."
+      );
+    }
+  };
+
   const openEditModal = (user: User) => {
     setEditingUser(user);
 
@@ -419,7 +485,11 @@ export default function UsersPage() {
                       Rol
                     </th>
 
-                    <th className="px-6 py-3 font-medium text-neutral-600">
+                    <th className="px-6 py-3 font-medium text-center text-neutral-600">
+                      Verificación
+                    </th>
+
+                    <th className="px-6 py-3 font-medium text-center text-neutral-600">
                       Acciones
                     </th>
                   </tr>
@@ -448,13 +518,44 @@ export default function UsersPage() {
                         {user.phone || "—"}
                       </td>
 
-                      <td className="px-6 py-4">
+                      <td className="px-6 py-4 ">
                         <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-700">
                           {user.role}
                         </span>
                       </td>
+
+                      <td className="px-6 py-4 text-center">
+                        <div className="flex items-center justify-center gap-2">
+                          {user.isVerified ? (
+                            <>
+                              <span className="flex items-center gap-1.5 text-sm font-medium text-[#13c4c9]">
+                                <BadgeCheck className="size-4" />
+                                Verificado
+                              </span>
+
+                              <button
+                                type="button"
+                                onClick={() => toggleVerification(user)}
+                                title="Quitar verificación"
+                                className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
+                              >
+                                Quitar
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => toggleVerification(user)}
+                              className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+                            >
+                              Verificar
+                            </button>
+                          )}
+                        </div>
+                      </td>
+
                       <td className="px-6 py-4">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center justify-center gap-2">
                           <button
                             type="button"
                             onClick={() => openEditModal(user)}
