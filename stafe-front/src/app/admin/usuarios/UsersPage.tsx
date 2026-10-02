@@ -1,7 +1,10 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
+import { apiFetch } from "@/lib/api";
+
 import {
   BadgeCheck,
   Pencil,
@@ -22,13 +25,19 @@ interface User {
 }
 
 export default function UsersPage() {
-  const { getToken, isLoaded, isSignedIn } = useAuth();
+  const {
+    getToken,
+    isLoaded,
+    isSignedIn,
+  } = useAuth();
 
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [showCreateModal, setShowCreateModal] =
+    useState(false);
+  const [editingUser, setEditingUser] =
+    useState<User | null>(null);
 
   const [form, setForm] = useState({
     name: "",
@@ -39,6 +48,9 @@ export default function UsersPage() {
 
   const [creating, setCreating] = useState(false);
 
+  /*
+   * Cargar usuarios
+   */
   useEffect(() => {
     const loadUsers = async () => {
       if (!isLoaded) return;
@@ -56,39 +68,27 @@ export default function UsersPage() {
         const token = await getToken();
 
         if (!token) {
-          throw new Error("No se pudo obtener el token de autenticación.");
-        }
-
-        const response = await fetch(
-          "http://localhost:3001/api/users",
-          {
-            method: "GET",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              Accept: "application/json",
-            },
-          }
-        );
-
-        if (!response.ok) {
-          const data = await response.json().catch(() => null);
-
           throw new Error(
-            data?.message ||
-              `Error al consultar usuarios (${response.status})`
+            "No se pudo obtener el token de autenticación.",
           );
         }
 
-        const data = await response.json();
+        const data = await apiFetch<User[]>(
+          token,
+          "/users",
+        );
 
         setUsers(data);
       } catch (err) {
-        console.error("Error cargando usuarios:", err);
+        console.error(
+          "Error cargando usuarios:",
+          err,
+        );
 
         setError(
           err instanceof Error
             ? err.message
-            : "No se pudieron cargar los usuarios."
+            : "No se pudieron cargar los usuarios.",
         );
       } finally {
         setLoading(false);
@@ -96,8 +96,15 @@ export default function UsersPage() {
     };
 
     loadUsers();
-  }, [isLoaded, isSignedIn, getToken]);
+  }, [
+    isLoaded,
+    isSignedIn,
+    getToken,
+  ]);
 
+  /*
+   * Crear usuario
+   */
   const createUser = async () => {
     if (!form.name.trim()) {
       setError("El nombre es obligatorio.");
@@ -105,7 +112,9 @@ export default function UsersPage() {
     }
 
     if (!form.email.trim()) {
-      setError("El correo electrónico es obligatorio.");
+      setError(
+        "El correo electrónico es obligatorio.",
+      );
       return;
     }
 
@@ -117,36 +126,24 @@ export default function UsersPage() {
 
       if (!token) {
         throw new Error(
-          "No se pudo obtener el token de autenticación."
+          "No se pudo obtener el token de autenticación.",
         );
       }
 
-      const response = await fetch(
-        "http://localhost:3001/api/users",
+      const data = await apiFetch<User>(
+        token,
+        "/users",
         {
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
           body: JSON.stringify({
             name: form.name.trim(),
             email: form.email.trim(),
-            phone: form.phone.trim() || undefined,
+            phone:
+              form.phone.trim() || undefined,
             role: form.role,
           }),
-        }
+        },
       );
-
-      const data = await response.json().catch(() => null);
-
-      if (!response.ok) {
-        throw new Error(
-          data?.message ||
-            `Error al crear usuario (${response.status})`
-        );
-      }
 
       setUsers((currentUsers) => [
         ...currentUsers,
@@ -164,19 +161,22 @@ export default function UsersPage() {
     } catch (err) {
       console.error(
         "Error creando usuario:",
-        err
+        err,
       );
 
       setError(
         err instanceof Error
           ? err.message
-          : "No se pudo crear el usuario."
+          : "No se pudo crear el usuario.",
       );
     } finally {
       setCreating(false);
     }
   };
 
+  /*
+   * Actualizar usuario
+   */
   const updateUser = async () => {
     if (!editingUser) {
       return;
@@ -188,7 +188,9 @@ export default function UsersPage() {
     }
 
     if (!form.email.trim()) {
-      setError("El correo electrónico es obligatorio.");
+      setError(
+        "El correo electrónico es obligatorio.",
+      );
       return;
     }
 
@@ -200,43 +202,31 @@ export default function UsersPage() {
 
       if (!token) {
         throw new Error(
-          "No se pudo obtener el token de autenticación."
+          "No se pudo obtener el token de autenticación.",
         );
       }
 
-      const response = await fetch(
-        `http://localhost:3001/api/users/${editingUser._id}`,
+      const data = await apiFetch<User>(
+        token,
+        `/users/${editingUser._id}`,
         {
           method: "PUT",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
           body: JSON.stringify({
             name: form.name.trim(),
             email: form.email.trim(),
-            phone: form.phone.trim() || undefined,
+            phone:
+              form.phone.trim() || undefined,
             role: form.role,
           }),
-        }
+        },
       );
-
-      const data = await response.json().catch(() => null);
-
-      if (!response.ok) {
-        throw new Error(
-          data?.message ||
-            `Error actualizando usuario (${response.status})`
-        );
-      }
 
       setUsers((currentUsers) =>
         currentUsers.map((user) =>
           user._id === editingUser._id
             ? data
-            : user
-        )
+            : user,
+        ),
       );
 
       setForm({
@@ -251,22 +241,27 @@ export default function UsersPage() {
     } catch (err) {
       console.error(
         "Error actualizando usuario:",
-        err
+        err,
       );
 
       setError(
         err instanceof Error
           ? err.message
-          : "No se pudo actualizar el usuario."
+          : "No se pudo actualizar el usuario.",
       );
     } finally {
       setCreating(false);
     }
   };
 
-  const deleteUser = async (user: User) => {
+  /*
+   * Eliminar usuario
+   */
+  const deleteUser = async (
+    user: User,
+  ) => {
     const confirmed = window.confirm(
-      `¿Estás seguro de eliminar al usuario "${user.name || user.email}"?`
+      `¿Estás seguro de eliminar al usuario "${user.name || user.email}"?`,
     );
 
     if (!confirmed) {
@@ -280,52 +275,44 @@ export default function UsersPage() {
 
       if (!token) {
         throw new Error(
-          "No se pudo obtener el token de autenticación."
+          "No se pudo obtener el token de autenticación.",
         );
       }
 
-      const response = await fetch(
-        `http://localhost:3001/api/users/${user._id}`,
+      await apiFetch(
+        token,
+        `/users/${user._id}`,
         {
           method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: "application/json",
-          },
-        }
+        },
       );
-
-      const data = await response.json().catch(() => null);
-
-      if (!response.ok) {
-        throw new Error(
-          data?.message ||
-            `Error eliminando usuario (${response.status})`
-        );
-      }
 
       setUsers((currentUsers) =>
         currentUsers.filter(
           (currentUser) =>
-            currentUser._id !== user._id
-        )
+            currentUser._id !== user._id,
+        ),
       );
-
     } catch (err) {
       console.error(
         "Error eliminando usuario:",
-        err
+        err,
       );
 
       setError(
         err instanceof Error
           ? err.message
-          : "No se pudo eliminar el usuario."
+          : "No se pudo eliminar el usuario.",
       );
     }
   };
 
-  const toggleVerification = async (user: User) => {
+  /*
+   * Activar / quitar verificación
+   */
+  const toggleVerification = async (
+    user: User,
+  ) => {
     try {
       setError("");
 
@@ -333,59 +320,57 @@ export default function UsersPage() {
 
       if (!token) {
         throw new Error(
-          "No se pudo obtener el token de autenticación."
+          "No se pudo obtener el token de autenticación.",
         );
       }
 
-      const response = await fetch(
-        `http://localhost:3001/api/users/${user._id}/verification`,
-        {
-          method: "PUT",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-            Accept: "application/json",
+      const data =
+        await apiFetch<{
+          isVerified: boolean;
+        }>(
+          token,
+          `/users/${user._id}/verification`,
+          {
+            method: "PUT",
+            body: JSON.stringify({
+              isVerified:
+                !user.isVerified,
+            }),
           },
-          body: JSON.stringify({
-            isVerified: !user.isVerified,
-          }),
-        }
-      );
-
-      const data = await response.json().catch(() => null);
-
-      if (!response.ok) {
-        throw new Error(
-          data?.message ||
-            `Error actualizando verificación (${response.status})`
         );
-      }
 
       setUsers((currentUsers) =>
-        currentUsers.map((currentUser) =>
-          currentUser._id === user._id
-            ? {
-                ...currentUser,
-                isVerified: data.isVerified,
-              }
-            : currentUser
-        )
+        currentUsers.map(
+          (currentUser) =>
+            currentUser._id === user._id
+              ? {
+                  ...currentUser,
+                  isVerified:
+                    data.isVerified,
+                }
+              : currentUser,
+        ),
       );
     } catch (err) {
       console.error(
         "Error actualizando verificación:",
-        err
+        err,
       );
 
       setError(
         err instanceof Error
           ? err.message
-          : "No se pudo actualizar la verificación."
+          : "No se pudo actualizar la verificación.",
       );
     }
   };
 
-  const openEditModal = (user: User) => {
+  /*
+   * Abrir modal de edición
+   */
+  const openEditModal = (
+    user: User,
+  ) => {
     setEditingUser(user);
 
     setForm({
@@ -399,8 +384,30 @@ export default function UsersPage() {
     setShowCreateModal(true);
   };
 
+  /*
+   * Cerrar modal
+   */
+  const closeModal = () => {
+    if (creating) {
+      return;
+    }
+
+    setShowCreateModal(false);
+    setEditingUser(null);
+
+    setForm({
+      name: "",
+      email: "",
+      phone: "",
+      role: "Cliente",
+    });
+
+    setError("");
+  };
+
   return (
     <div className="mx-auto max-w-[1500px] space-y-6">
+      {/* Encabezado */}
       <div className="flex items-start justify-between">
         <div>
           <p className="text-sm font-medium text-neutral-500">
@@ -412,13 +419,26 @@ export default function UsersPage() {
           </h1>
 
           <p className="mt-2 text-sm text-neutral-500">
-            Gestiona los usuarios registrados en la plataforma.
+            Gestiona los usuarios registrados en
+            la plataforma.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => setShowCreateModal(true)}
+          onClick={() => {
+            setEditingUser(null);
+
+            setForm({
+              name: "",
+              email: "",
+              phone: "",
+              role: "Cliente",
+            });
+
+            setError("");
+            setShowCreateModal(true);
+          }}
           className="flex items-center gap-2 rounded-lg bg-[#13c4c9] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#10b1b6]"
         >
           <UserPlus className="size-4" />
@@ -426,6 +446,7 @@ export default function UsersPage() {
         </button>
       </div>
 
+      {/* Cargando */}
       {loading && (
         <div className="rounded-xl border border-neutral-200 bg-white p-8">
           <p className="text-sm text-neutral-500">
@@ -434,6 +455,7 @@ export default function UsersPage() {
         </div>
       )}
 
+      {/* Error */}
       {!loading && error && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-5">
           <p className="text-sm font-medium text-red-700">
@@ -446,6 +468,7 @@ export default function UsersPage() {
         </div>
       )}
 
+      {/* Tabla */}
       {!loading && !error && (
         <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
           <div className="border-b border-neutral-200 px-6 py-4">
@@ -454,7 +477,10 @@ export default function UsersPage() {
             </p>
 
             <p className="mt-1 text-sm text-neutral-500">
-              {users.length} usuario{users.length === 1 ? "" : "s"}
+              {users.length} usuario
+              {users.length === 1
+                ? ""
+                : "s"}
             </p>
           </div>
 
@@ -485,11 +511,11 @@ export default function UsersPage() {
                       Rol
                     </th>
 
-                    <th className="px-6 py-3 font-medium text-center text-neutral-600">
+                    <th className="px-6 py-3 text-center font-medium text-neutral-600">
                       Verificación
                     </th>
 
-                    <th className="px-6 py-3 font-medium text-center text-neutral-600">
+                    <th className="px-6 py-3 text-center font-medium text-neutral-600">
                       Acciones
                     </th>
                   </tr>
@@ -501,7 +527,8 @@ export default function UsersPage() {
                       <td className="px-6 py-4">
                         <div>
                           <p className="font-medium text-neutral-900">
-                            {user.name || "Sin nombre"}
+                            {user.name ||
+                              "Sin nombre"}
                           </p>
 
                           <p className="mt-1 text-xs text-neutral-400">
@@ -518,7 +545,7 @@ export default function UsersPage() {
                         {user.phone || "—"}
                       </td>
 
-                      <td className="px-6 py-4 ">
+                      <td className="px-6 py-4">
                         <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-700">
                           {user.role}
                         </span>
@@ -535,7 +562,11 @@ export default function UsersPage() {
 
                               <button
                                 type="button"
-                                onClick={() => toggleVerification(user)}
+                                onClick={() =>
+                                  toggleVerification(
+                                    user,
+                                  )
+                                }
                                 title="Quitar verificación"
                                 className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
                               >
@@ -545,7 +576,11 @@ export default function UsersPage() {
                           ) : (
                             <button
                               type="button"
-                              onClick={() => toggleVerification(user)}
+                              onClick={() =>
+                                toggleVerification(
+                                  user,
+                                )
+                              }
                               className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
                             >
                               Verificar
@@ -558,7 +593,11 @@ export default function UsersPage() {
                         <div className="flex items-center justify-center gap-2">
                           <button
                             type="button"
-                            onClick={() => openEditModal(user)}
+                            onClick={() =>
+                              openEditModal(
+                                user,
+                              )
+                            }
                             title="Editar usuario"
                             className="rounded-lg border p-2 hover:bg-gray-50"
                           >
@@ -567,7 +606,9 @@ export default function UsersPage() {
 
                           <button
                             type="button"
-                            onClick={() => deleteUser(user)}
+                            onClick={() =>
+                              deleteUser(user)
+                            }
                             title="Eliminar usuario"
                             className="rounded-lg border p-2 text-red-600 hover:bg-red-50"
                           >
@@ -584,131 +625,144 @@ export default function UsersPage() {
         </div>
       )}
 
+      {/* Modal */}
       {showCreateModal && (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-        <div className="w-full max-w-lg rounded-xl bg-white shadow-xl">
-          <div className="border-b border-neutral-200 px-6 py-4">
-            <h2 className="text-lg font-semibold text-neutral-900">
-              Nuevo usuario
-            </h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-lg rounded-xl bg-white shadow-xl">
+            <div className="border-b border-neutral-200 px-6 py-4">
+              <h2 className="text-lg font-semibold text-neutral-900">
+                {editingUser
+                  ? "Editar usuario"
+                  : "Nuevo usuario"}
+              </h2>
 
-            <p className="mt-1 text-sm text-neutral-500">
-              Completa la información del usuario.
-            </p>
-          </div>
-
-          <div className="space-y-4 px-6 py-5">
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-neutral-700">
-                Nombre
-              </label>
-
-              <input
-                type="text"
-                value={form.name}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    name: e.target.value,
-                  })
-                }
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm outline-none focus:border-[#13c4c9]"
-                placeholder="Nombre completo"
-              />
+              <p className="mt-1 text-sm text-neutral-500">
+                {editingUser
+                  ? "Actualiza la información del usuario."
+                  : "Completa la información del usuario."}
+              </p>
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-neutral-700">
-                Correo electrónico
-              </label>
+            <div className="space-y-4 px-6 py-5">
+              {/* Nombre */}
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-neutral-700">
+                  Nombre
+                </label>
 
-              <input
-                type="email"
-                value={form.email}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    email: e.target.value,
-                  })
-                }
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm outline-none focus:border-[#13c4c9]"
-                placeholder="correo@ejemplo.com"
-              />
+                <input
+                  type="text"
+                  value={form.name}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      name: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm outline-none focus:border-[#13c4c9]"
+                  placeholder="Nombre completo"
+                />
+              </div>
+
+              {/* Correo */}
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-neutral-700">
+                  Correo electrónico
+                </label>
+
+                <input
+                  type="email"
+                  value={form.email}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      email: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm outline-none focus:border-[#13c4c9]"
+                  placeholder="correo@ejemplo.com"
+                />
+              </div>
+
+              {/* Teléfono */}
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-neutral-700">
+                  Teléfono
+                </label>
+
+                <input
+                  type="text"
+                  value={form.phone}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      phone: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm outline-none focus:border-[#13c4c9]"
+                  placeholder="+573001234567"
+                />
+              </div>
+
+              {/* Rol */}
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-neutral-700">
+                  Rol
+                </label>
+
+                <select
+                  value={form.role}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      role: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#13c4c9]"
+                >
+                  <option value="Cliente">
+                    Cliente
+                  </option>
+
+                  <option value="ADMIN">
+                    Administrador
+                  </option>
+                </select>
+              </div>
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-neutral-700">
-                Teléfono
-              </label>
-
-              <input
-                type="text"
-                value={form.phone}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    phone: e.target.value,
-                  })
-                }
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm outline-none focus:border-[#13c4c9]"
-                placeholder="+573001234567"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-neutral-700">
-                Rol
-              </label>
-
-              <select
-                value={form.role}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    role: e.target.value,
-                  })
-                }
-                className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#13c4c9]"
+            <div className="flex justify-end gap-3 border-t border-neutral-200 px-6 py-4">
+              <button
+                type="button"
+                onClick={closeModal}
+                disabled={creating}
+                className="rounded-lg border border-neutral-300 px-4 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
+                Cancelar
+              </button>
 
-                <option value="Cliente">
-                  Cliente
-                </option>
-
-                <option value="ADMIN">
-                  Administrador
-                </option>
-              </select>
+              <button
+                type="button"
+                onClick={
+                  editingUser
+                    ? updateUser
+                    : createUser
+                }
+                disabled={creating}
+                className="rounded-lg bg-[#13c4c9] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#10b1b6] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {creating
+                  ? editingUser
+                    ? "Guardando..."
+                    : "Creando..."
+                  : editingUser
+                    ? "Guardar cambios"
+                    : "Crear usuario"}
+              </button>
             </div>
-          </div>
-
-          <div className="flex justify-end gap-3 border-t border-neutral-200 px-6 py-4">
-            <button
-              type="button"
-              onClick={() => setShowCreateModal(false)}
-              className="rounded-lg border border-neutral-300 px-4 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
-            >
-              Cancelar
-            </button>
-
-            <button
-              type="button"
-              onClick={editingUser ? updateUser : createUser}
-              disabled={creating}
-              className="..."
-            >
-              {creating
-                ? editingUser
-                  ? "Guardando..."
-                  : "Creando..."
-                : editingUser
-                  ? "Guardar cambios"
-                  : "Crear usuario"}
-            </button>
           </div>
         </div>
-      </div>
-    )}
+      )}
     </div>
   );
 }

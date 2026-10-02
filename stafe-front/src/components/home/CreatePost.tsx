@@ -1,145 +1,71 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "@clerk/nextjs";
-import { Image as ImageIcon, Send } from "lucide-react";
-
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
+import { Image as ImageIcon } from "lucide-react";
+import CreatePostModal from "./CreatePostModal";
 
 export default function CreatePost() {
-  const { getToken, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn } = useAuth();
 
-  const [content, setContent] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [openImagePicker, setOpenImagePicker] = useState(false);
 
-  async function handleSubmit(
-    event: FormEvent<HTMLFormElement>,
-  ) {
-    event.preventDefault();
+  // Mientras Clerk determina el estado de autenticación,
+  // no mostramos el componente.
+  if (!isLoaded) {
+    return null;
+  }
 
-    const text = content.trim();
+  // Visitantes y usuarios anónimos no pueden publicar.
+  if (!isSignedIn) {
+    return null;
+  }
 
-    if (!text || loading) {
-      return;
-    }
-
-    if (!isSignedIn) {
-      setError("Debes iniciar sesión para publicar.");
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setError(null);
-
-      // Obtener un token fresco justo antes de hacer la petición
-      const token = await getToken();
-
-      if (!token) {
-        throw new Error(
-          "No se pudo obtener el token de autenticación.",
-        );
-      }
-
-      const response = await fetch(
-        `${API_URL}/posts`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            content: text,
-            type: "post",
-            images: [],
-          }),
-        },
-      );
-
-      const data = await response.json().catch(() => null);
-
-      if (!response.ok) {
-        throw new Error(
-          data?.message ||
-            "No se pudo crear la publicación",
-        );
-      }
-
-      setContent("");
-
-      window.location.reload();
-    } catch (err) {
-      console.error(
-        "Error creando publicación:",
-        err,
-      );
-
-      setError(
-        err instanceof Error
-          ? err.message
-          : "No se pudo crear la publicación",
-      );
-    } finally {
-      setLoading(false);
-    }
+  function handleOpen(imagePicker = false) {
+    setOpenImagePicker(imagePicker);
+    setOpen(true);
   }
 
   return (
-    <section className="border-b border-gray-100 bg-white px-4 py-4">
-      <form onSubmit={handleSubmit}>
-        <div className="flex gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gray-100 text-sm font-semibold text-gray-500">
+    <>
+      <section className="border-b border-gray-100 bg-white px-4 py-3">
+        <div className="flex items-center gap-3">
+          {/* Avatar */}
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-sm font-semibold text-gray-500">
             Tú
           </div>
 
-          <div className="min-w-0 flex-1">
-            <textarea
-              value={content}
-              onChange={(event) =>
-                setContent(event.target.value)
-              }
-              placeholder="¿Qué quieres compartir?"
-              rows={3}
-              disabled={loading}
-              className="w-full resize-none rounded-xl border border-gray-200 px-4 py-3 text-[15px] text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#f15a24]"
-            />
+          {/* Input visual */}
+          <button
+            type="button"
+            onClick={() => handleOpen(false)}
+            className="flex h-10 flex-1 items-center rounded-full bg-gray-100 px-4 text-left text-sm text-gray-500 transition hover:bg-gray-200"
+          >
+            ¿Qué quieres compartir?
+          </button>
 
-            {error && (
-              <p className="mt-2 text-sm text-red-600">
-                {error}
-              </p>
-            )}
-
-            <div className="mt-3 flex items-center justify-between">
-              <button
-                type="button"
-                disabled
-                className="flex items-center gap-2 text-sm text-gray-400"
-              >
-                <ImageIcon size={18} />
-                Imagen
-              </button>
-
-              <button
-                type="submit"
-                disabled={
-                  loading || !content.trim()
-                }
-                className="flex items-center gap-2 rounded-full bg-[#f15a24] px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Send size={17} />
-
-                {loading
-                  ? "Publicando..."
-                  : "Publicar"}
-              </button>
-            </div>
-          </div>
+          {/* Imagen */}
+          <button
+            type="button"
+            onClick={() => handleOpen(true)}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-500 transition hover:bg-orange-50 hover:text-[#f15a24]"
+            aria-label="Agregar imagen"
+          >
+            <ImageIcon size={21} />
+          </button>
         </div>
-      </form>
-    </section>
+      </section>
+
+      {open && (
+        <CreatePostModal
+          initialImagePicker={openImagePicker}
+          onClose={() => {
+            setOpen(false);
+            setOpenImagePicker(false);
+          }}
+        />
+      )}
+    </>
   );
 }

@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -15,11 +14,26 @@ interface BackendPost {
     name?: string;
     email?: string;
     username?: string;
+
+    avatar?: {
+      _id: string;
+      url: string;
+      publicId: string;
+      folder: string;
+      format?: string;
+      width?: number;
+      height?: number;
+      size?: number;
+      uploadedBy: string;
+    };
   };
 
   business?: {
     _id: string;
     name?: string;
+
+    // Si posteriormente los comercios tienen logo/avatar,
+    // podremos agregarlo aquí.
   };
 
   type: "post" | "promotion" | "event";
@@ -45,17 +59,31 @@ interface CurrentUser {
 }
 
 const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
+  process.env.NEXT_PUBLIC_API_URL ??
+  "http://localhost:3001/api";
+
+const VISITOR_STORAGE_KEY =
+  "stafe_visitor_id";
 
 function formatDate(date: string) {
   const createdAt = new Date(date);
   const now = new Date();
 
-  const diff = now.getTime() - createdAt.getTime();
+  const diff =
+    now.getTime() -
+    createdAt.getTime();
 
-  const minutes = Math.floor(diff / (1000 * 60));
-  const hours = Math.floor(diff / (1000 * 60 * 60));
-  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const minutes = Math.floor(
+    diff / (1000 * 60),
+  );
+
+  const hours = Math.floor(
+    diff / (1000 * 60 * 60),
+  );
+
+  const days = Math.floor(
+    diff / (1000 * 60 * 60 * 24),
+  );
 
   if (minutes < 1) {
     return "ahora";
@@ -73,14 +101,19 @@ function formatDate(date: string) {
     return `hace ${days} días`;
   }
 
-  return createdAt.toLocaleDateString("es-CO", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  return createdAt.toLocaleDateString(
+    "es-CO",
+    {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    },
+  );
 }
 
-function mapPost(post: BackendPost): Post {
+function mapPost(
+  post: BackendPost,
+): Post {
   const authorName =
     post.business?.name ||
     post.author?.name ||
@@ -88,89 +121,230 @@ function mapPost(post: BackendPost): Post {
 
   return {
     id: post._id,
-    authorId: post.author?._id || post.business?._id || "",
-    authorModel: post.authorModel,
-    authorName: authorName,
-    authorUsername: post.author?.username || "",
-    authorAvatar:"/images/default-avatar.jfif",
-    businessId: post.business?._id,
-    content: post.content,
-    images: post.images ?? [],
-    createdAt: formatDate(post.createdAt),
-    likes: post.likesCount ?? 0,
-    comments: post.commentsCount ?? 0,
+
+    authorId:
+      post.author?._id ||
+      post.business?._id ||
+      "",
+
+    authorModel:
+      post.authorModel,
+
+    authorName,
+
+    authorUsername:
+      post.author?.username ||
+      "",
+
+    authorAvatar:
+      post.author?.avatar?.url ??
+      "/images/default-avatar.jfif",
+
+    businessId:
+      post.business?._id,
+
+    content:
+      post.content,
+
+    images:
+      post.images ?? [],
+
+    createdAt:
+      formatDate(
+        post.createdAt,
+      ),
+
+    likes:
+      post.likesCount ?? 0,
+
+    comments:
+      post.commentsCount ?? 0,
   };
 }
 
 export default function FeedList() {
-  const { getToken, isLoaded, isSignedIn } = useAuth();
+  const {
+    getToken,
+    isLoaded,
+    isSignedIn,
+  } = useAuth();
 
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [posts, setPosts] =
+    useState<Post[]>([]);
 
-  const [loading, setLoading] = useState(true);
+  const [currentUserId, setCurrentUserId] =
+    useState<string | null>(null);
 
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] =
+    useState(true);
+
+  const [error, setError] =
+    useState<string | null>(null);
 
   async function loadPosts() {
     try {
       setLoading(true);
       setError(null);
 
-      
+      let userId: string | null =
+        null;
 
-      let userId: string | null = null;
-
-      if (isLoaded && isSignedIn) {
-        const token = await getToken();
+      /*
+       * =====================================================
+       * 1. USUARIO AUTENTICADO
+       * =====================================================
+       *
+       * Si existe una sesión de Clerk,
+       * obtenemos el usuario de nuestro backend.
+       *
+       * En este caso NO utilizamos visitorId.
+       */
+      if (
+        isLoaded &&
+        isSignedIn
+      ) {
+        const token =
+          await getToken();
 
         if (token) {
-          const userResponse = await fetch(`${API_URL}/users/me`, {
-            method: "GET",
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-            cache: "no-store",
-          });
+          const userResponse =
+            await fetch(
+              `${API_URL}/users/me`,
+              {
+                method: "GET",
 
-          if (userResponse.ok) {
-            const user: CurrentUser = await userResponse.json();
+                headers: {
+                  Authorization:
+                    `Bearer ${token}`,
+                },
 
-            userId = user._id;
-            setCurrentUserId(user._id);
+                cache:
+                  "no-store",
+              },
+            );
+
+          if (
+            userResponse.ok
+          ) {
+            const user: CurrentUser =
+              await userResponse.json();
+
+            userId =
+              user._id;
+
+            setCurrentUserId(
+              user._id,
+            );
           }
         }
       }
 
-      const response = await fetch(
-        `${API_URL}/posts/feed?limit=10`,
-        {
-          method: "GET",
-          cache: "no-store",
-        },
-      );
+      /*
+       * =====================================================
+       * 2. IDENTIDAD DEL VISITANTE
+       * =====================================================
+       *
+       * Solo buscamos visitorId si NO existe
+       * un usuario autenticado.
+       *
+       * Si el visitante nunca se identificó,
+       * localStorage devolverá null y el backend
+       * lo tratará como anonymous.
+       */
+      let visitorId:
+        | string
+        | null = null;
 
-      if (!response.ok) {
+      if (
+        isLoaded &&
+        !isSignedIn
+      ) {
+        visitorId =
+          localStorage.getItem(
+            VISITOR_STORAGE_KEY,
+          );
+      }
+
+      /*
+       * =====================================================
+       * 3. HEADERS DEL FEED
+       * =====================================================
+       *
+       * Usuario:
+       *   no enviamos X-Visitor-Id.
+       *
+       * Visitante identificado:
+       *   enviamos X-Visitor-Id.
+       *
+       * Anónimo:
+       *   no enviamos ningún header adicional.
+       */
+      const feedHeaders:
+        HeadersInit = {};
+
+      if (visitorId) {
+        feedHeaders[
+          "X-Visitor-Id"
+        ] = visitorId;
+      }
+
+      /*
+       * =====================================================
+       * 4. SOLICITAR FEED
+       * =====================================================
+       */
+      const response =
+        await fetch(
+          `${API_URL}/posts/feed?limit=10`,
+          {
+            method: "GET",
+
+            headers:
+              feedHeaders,
+
+            cache:
+              "no-store",
+          },
+        );
+
+      if (
+        !response.ok
+      ) {
         throw new Error(
           "No se pudieron cargar las publicaciones",
         );
       }
 
-      const data: FeedResponse = await response.json();
+      const data: FeedResponse =
+        await response.json();
 
-      const mappedPosts = data.posts.map((post) => {
-        const mappedPost = mapPost(post);
+      /*
+       * =====================================================
+       * 5. MAPEAR PUBLICACIONES
+       * =====================================================
+       */
+      const mappedPosts =
+        data.posts.map(
+          (post) => {
+            const mappedPost =
+              mapPost(post);
 
-        return {
-          ...mappedPost,
-          isOwnPost:
-            post.authorModel === "User" &&
-            !!userId &&
-            post.author?._id === userId,
-        };
-      });
+            return {
+              ...mappedPost,
 
-      setPosts(mappedPosts);
+              isOwnPost:
+                post.authorModel ===
+                  "User" &&
+                !!userId &&
+                post.author?._id ===
+                  userId,
+            };
+          },
+        );
+
+      setPosts(
+        mappedPosts,
+      );
     } catch (err) {
       console.error(
         "Error cargando publicaciones:",
@@ -188,37 +362,55 @@ export default function FeedList() {
   }
 
   useEffect(() => {
-    if (!isLoaded) return;
+    if (!isLoaded) {
+      return;
+    }
 
     loadPosts();
-  }, [isLoaded, isSignedIn]);
+  }, [
+    isLoaded,
+    isSignedIn,
+  ]);
 
+  /*
+   * =======================================================
+   * LOADING
+   * =======================================================
+   */
   if (loading) {
     return (
       <section className="divide-y divide-gray-100">
-        {[1, 2, 3].map((item) => (
-          <div
-            key={item}
-            className="animate-pulse bg-white p-4"
-          >
-            <div className="mb-4 flex items-center gap-3">
-              <div className="h-11 w-11 rounded-full bg-gray-200" />
+        {[1, 2, 3].map(
+          (item) => (
+            <div
+              key={item}
+              className="animate-pulse bg-white p-4"
+            >
+              <div className="mb-4 flex items-center gap-3">
+                <div className="h-11 w-11 rounded-full bg-gray-200" />
 
-              <div className="space-y-2">
-                <div className="h-4 w-32 rounded bg-gray-200" />
-                <div className="h-3 w-20 rounded bg-gray-200" />
+                <div className="space-y-2">
+                  <div className="h-4 w-32 rounded bg-gray-200" />
+
+                  <div className="h-3 w-20 rounded bg-gray-200" />
+                </div>
               </div>
+
+              <div className="mb-4 h-16 rounded bg-gray-200" />
+
+              <div className="aspect-[4/3] w-full rounded bg-gray-200" />
             </div>
-
-            <div className="mb-4 h-16 rounded bg-gray-200" />
-
-            <div className="aspect-[4/3] w-full rounded bg-gray-200" />
-          </div>
-        ))}
+          ),
+        )}
       </section>
     );
   }
 
+  /*
+   * =======================================================
+   * ERROR
+   * =======================================================
+   */
   if (error) {
     return (
       <section className="p-8 text-center">
@@ -237,7 +429,14 @@ export default function FeedList() {
     );
   }
 
-  if (posts.length === 0) {
+  /*
+   * =======================================================
+   * SIN PUBLICACIONES
+   * =======================================================
+   */
+  if (
+    posts.length === 0
+  ) {
     return (
       <section className="p-8 text-center">
         <p className="text-gray-500">
@@ -251,14 +450,21 @@ export default function FeedList() {
     );
   }
 
+  /*
+   * =======================================================
+   * FEED
+   * =======================================================
+   */
   return (
     <section className="divide-y divide-gray-100">
-      {posts.map((post) => (
-        <PostCard
-          key={post.id}
-          post={post}
-        />
-      ))}
+      {posts.map(
+        (post) => (
+          <PostCard
+            key={post.id}
+            post={post}
+          />
+        ),
+      )}
     </section>
   );
 }

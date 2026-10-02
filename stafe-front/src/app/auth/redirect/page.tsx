@@ -1,12 +1,20 @@
+
 "use client";
 
 import { useAuth } from "@clerk/nextjs";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
+import { apiFetch } from "@/lib/api";
+import { User } from "@/types/user";
+
 export default function AuthRedirectPage() {
   const router = useRouter();
-  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const {
+    isLoaded,
+    isSignedIn,
+    getToken,
+  } = useAuth();
 
   useEffect(() => {
     async function redirectUser() {
@@ -25,21 +33,10 @@ export default function AuthRedirectPage() {
           return;
         }
 
-        const response = await fetch(
-          "http://localhost:3001/api/users/me",
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          }
+        const user = await apiFetch<User>(
+          token,
+          "/users/me",
         );
-
-        if (!response.ok) {
-          router.replace("/");
-          return;
-        }
-
-        const user = await response.json();
 
         if (user.role === "ADMIN") {
           router.replace("/admin");
@@ -48,13 +45,22 @@ export default function AuthRedirectPage() {
 
         router.replace("/");
       } catch (error) {
-        console.error("Error obteniendo el usuario:", error);
+        console.error(
+          "Error obteniendo el usuario:",
+          error,
+        );
+
         router.replace("/");
       }
     }
 
     redirectUser();
-  }, [isLoaded, isSignedIn, getToken, router]);
+  }, [
+    isLoaded,
+    isSignedIn,
+    getToken,
+    router,
+  ]);
 
   return (
     <div className="flex min-h-screen items-center justify-center">

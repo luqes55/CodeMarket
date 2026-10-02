@@ -1,8 +1,10 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 
 import { User } from "@/types/user";
+import PostCard, { Post } from "@/components/home/PostCard";
 
 interface ProfilePost {
   _id: string;
@@ -79,10 +81,38 @@ export default function PublicProfilePosts({
     }
   }, [user?._id]);
 
+  /**
+   * Convierte una publicación del perfil
+   * al formato utilizado por PostCard.
+   */
+  function mapProfilePost(post: ProfilePost): Post {
+    return {
+      id: post._id,
+      authorId: user._id,
+      authorModel: "User",
+      authorName: user.name ?? "Usuario",
+      authorUsername: "",
+      authorAvatar: user.avatar?.url ?? "/images/default-avatar.jfif",
+      content: post.content,
+      images: post.images ?? [],
+      createdAt: new Date(post.createdAt).toLocaleDateString(
+        "es-CO",
+        {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        },
+      ),
+      likes: post.likesCount ?? 0,
+      comments: post.commentsCount ?? 0,
+      type: post.type,
+      isOwnPost: false,
+    };
+  }
+
   return (
     <section className="mt-6">
-      
-
+      {/* Cargando */}
       {loading && (
         <div className="rounded-2xl border bg-white p-6 shadow-sm">
           <p className="text-sm text-gray-500">
@@ -91,6 +121,7 @@ export default function PublicProfilePosts({
         </div>
       )}
 
+      {/* Error */}
       {error && !loading && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-4">
           <p className="text-sm text-red-600">
@@ -99,6 +130,7 @@ export default function PublicProfilePosts({
         </div>
       )}
 
+      {/* Sin publicaciones */}
       {!loading && !error && posts.length === 0 && (
         <div className="rounded-2xl border bg-white p-8 text-center shadow-sm">
           <h3 className="font-semibold text-gray-900">
@@ -111,55 +143,18 @@ export default function PublicProfilePosts({
         </div>
       )}
 
+      {/* Publicaciones */}
       {!loading && !error && posts.length > 0 && (
-        <div className="space-y-4 mb-20">
+        <div className="mb-20">
           {posts.map((post) => (
-            <article
+            <PostCard
               key={post._id}
-              className="overflow-hidden rounded-2xl border bg-white shadow-sm"
-            >
-              <div className="p-5">
-                <p className="whitespace-pre-wrap text-gray-900">
-                  {post.content}
-                </p>
-
-                <p className="mt-3 text-xs text-gray-500">
-                  {new Date(
-                    post.createdAt,
-                  ).toLocaleDateString("es-CO", {
-                    day: "numeric",
-                    month: "long",
-                    year: "numeric",
-                  })}
-                </p>
-              </div>
-
-              {post.images?.length > 0 && (
-                <div className="grid grid-cols-1 gap-1">
-                  {post.images.map((image, index) => (
-                    <img
-                      key={`${post._id}-${index}`}
-                      src={image}
-                      alt={`Imagen de la publicación ${index + 1}`}
-                      className="max-h-[500px] w-full object-cover"
-                    />
-                  ))}
-                </div>
-              )}
-
-              <div className="flex gap-6 border-t px-5 py-3 text-sm text-gray-500">
-                <span>
-                  {post.likesCount ?? 0} Me gusta
-                </span>
-
-                <span>
-                  {post.commentsCount ?? 0} Comentarios
-                </span>
-              </div>
-            </article>
+              post={mapProfilePost(post)}
+            />
           ))}
         </div>
       )}
     </section>
   );
 }
+
