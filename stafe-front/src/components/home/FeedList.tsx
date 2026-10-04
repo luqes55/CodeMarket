@@ -1,8 +1,11 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
+
 import PostCard, { Post } from "./PostCard";
+import { apiFetch } from "@/lib/api";
 
 interface BackendPost {
   _id: string;
@@ -31,9 +34,6 @@ interface BackendPost {
   business?: {
     _id: string;
     name?: string;
-
-    // Si posteriormente los comercios tienen logo/avatar,
-    // podremos agregarlo aquí.
   };
 
   type: "post" | "promotion" | "event";
@@ -45,6 +45,8 @@ interface BackendPost {
   likesCount: number;
 
   commentsCount: number;
+
+  promotionEndsAt?: string;
 
   createdAt: string;
 }
@@ -58,12 +60,7 @@ interface CurrentUser {
   _id: string;
 }
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ??
-  "http://localhost:3001/api";
-
-const VISITOR_STORAGE_KEY =
-  "stafe_visitor_id";
+const VISITOR_STORAGE_KEY = "stafe_visitor_id";
 
 function formatDate(date: string) {
   const createdAt = new Date(date);
@@ -159,6 +156,16 @@ function mapPost(
 
     comments:
       post.commentsCount ?? 0,
+
+    // Tipo de publicación.
+    // Necesario para que PostCard pueda
+    // identificar promociones y eventos.
+    type:
+      post.type,
+
+    // Fecha de finalización de la promoción.
+    promotionEndsAt:
+      post.promotionEndsAt,
   };
 }
 
@@ -193,11 +200,6 @@ export default function FeedList() {
        * =====================================================
        * 1. USUARIO AUTENTICADO
        * =====================================================
-       *
-       * Si existe una sesión de Clerk,
-       * obtenemos el usuario de nuestro backend.
-       *
-       * En este caso NO utilizamos visitorId.
        */
       if (
         isLoaded &&
@@ -207,35 +209,18 @@ export default function FeedList() {
           await getToken();
 
         if (token) {
-          const userResponse =
-            await fetch(
-              `${API_URL}/users/me`,
-              {
-                method: "GET",
-
-                headers: {
-                  Authorization:
-                    `Bearer ${token}`,
-                },
-
-                cache:
-                  "no-store",
-              },
+          const user =
+            await apiFetch<CurrentUser>(
+              token,
+              "/users/me",
             );
 
-          if (
-            userResponse.ok
-          ) {
-            const user: CurrentUser =
-              await userResponse.json();
+          userId =
+            user._id;
 
-            userId =
-              user._id;
-
-            setCurrentUserId(
-              user._id,
-            );
-          }
+          setCurrentUserId(
+            user._id,
+          );
         }
       }
 
@@ -244,12 +229,8 @@ export default function FeedList() {
        * 2. IDENTIDAD DEL VISITANTE
        * =====================================================
        *
-       * Solo buscamos visitorId si NO existe
-       * un usuario autenticado.
-       *
-       * Si el visitante nunca se identificó,
-       * localStorage devolverá null y el backend
-       * lo tratará como anonymous.
+       * Solo utilizamos visitorId cuando no existe
+       * una sesión autenticada.
        */
       let visitorId:
         | string
@@ -270,14 +251,11 @@ export default function FeedList() {
        * 3. HEADERS DEL FEED
        * =====================================================
        *
-       * Usuario:
-       *   no enviamos X-Visitor-Id.
+       * apiFetch ya agrega automáticamente
+       * X-Visitor-Id cuando existe.
        *
-       * Visitante identificado:
-       *   enviamos X-Visitor-Id.
-       *
-       * Anónimo:
-       *   no enviamos ningún header adicional.
+       * Sin embargo, conservamos aquí la lógica actual
+       * del visitorId para no cambiar el comportamiento.
        */
       const feedHeaders:
         HeadersInit = {};
@@ -293,30 +271,21 @@ export default function FeedList() {
        * 4. SOLICITAR FEED
        * =====================================================
        */
-      const response =
-        await fetch(
-          `${API_URL}/posts/feed?limit=10`,
+      const token =
+        isSignedIn
+          ? await getToken()
+          : null;
+
+      const data =
+        await apiFetch<FeedResponse>(
+          token,
+          "/posts/feed?limit=10",
           {
             method: "GET",
-
             headers:
               feedHeaders,
-
-            cache:
-              "no-store",
           },
         );
-
-      if (
-        !response.ok
-      ) {
-        throw new Error(
-          "No se pudieron cargar las publicaciones",
-        );
-      }
-
-      const data: FeedResponse =
-        await response.json();
 
       /*
        * =====================================================

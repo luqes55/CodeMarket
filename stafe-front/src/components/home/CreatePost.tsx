@@ -1,15 +1,50 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { Image as ImageIcon } from "lucide-react";
 import CreatePostModal from "./CreatePostModal";
 
-export default function CreatePost() {
-  const { isLoaded, isSignedIn } = useAuth();
+import { apiFetch } from "@/lib/api";
+import type { User as VitrinaUser } from "@/types/user";
 
+export default function CreatePost() {
+  const { isLoaded, isSignedIn, getToken } = useAuth();
+
+  const [user, setUser] = useState<VitrinaUser | null>(null);
   const [open, setOpen] = useState(false);
   const [openImagePicker, setOpenImagePicker] = useState(false);
+
+  const avatarUrl =
+    user?.avatar?.url || "/images/default-avatar.jfif";
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn) {
+      setUser(null);
+      return;
+    }
+
+    async function loadUser() {
+      try {
+        const token = await getToken();
+
+        if (!token) {
+          return;
+        }
+
+        const currentUser = await apiFetch<VitrinaUser>(
+          token,
+          "/users/me",
+        );
+
+        setUser(currentUser);
+      } catch (error) {
+        console.error("Error obteniendo el usuario:", error);
+      }
+    }
+
+    loadUser();
+  }, [isLoaded, isSignedIn, getToken]);
 
   // Mientras Clerk determina el estado de autenticación,
   // no mostramos el componente.
@@ -31,10 +66,13 @@ export default function CreatePost() {
     <>
       <section className="border-b border-gray-100 bg-white px-4 py-3">
         <div className="flex items-center gap-3">
-          {/* Avatar */}
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-sm font-semibold text-gray-500">
-            Tú
-          </div>
+
+          {/* Avatar del usuario autenticado */}
+          <img
+            src={avatarUrl}
+            alt={user?.name || "Usuario"}
+            className="h-10 w-10 shrink-0 rounded-full object-cover"
+          />
 
           {/* Input visual */}
           <button

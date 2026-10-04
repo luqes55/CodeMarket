@@ -2,7 +2,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BadgeCheck } from "lucide-react";
+import {
+  BadgeCheck,
+  MessageCircle,
+} from "lucide-react";
 import { User } from "@/types/user";
 
 interface PublicProfileHeaderProps {
@@ -55,6 +58,23 @@ export default function PublicProfileHeader({
     setImageViewer(null);
   }
 
+  function contactWhatsApp() {
+    if (!user.phone) {
+      return;
+    }
+
+    const phone = user.phone.replace(/\D/g, "");
+    const message = encodeURIComponent(
+      "Hola, vengo del Market Santa Fe.",
+    );
+
+    window.open(
+      `https://wa.me/${phone}?text=${message}`,
+      "_blank",
+      "noopener,noreferrer",
+    );
+  }
+
   useEffect(() => {
     function handleKeyDown(
       event: KeyboardEvent,
@@ -79,8 +99,6 @@ export default function PublicProfileHeader({
       );
     };
   }, [imageViewer]);
-
-  console.log("PUBLIC USER:", user);
 
   return (
     <>
@@ -118,7 +136,9 @@ export default function PublicProfileHeader({
             {user.avatar?.url ? (
               <button
                 type="button"
-                onClick={() => openImageViewer("avatar")}
+                onClick={() =>
+                  openImageViewer("avatar")
+                }
                 className="group relative flex h-24 w-24 cursor-zoom-in items-center justify-center overflow-hidden rounded-full border-4 border-white bg-white shadow"
                 aria-label="Ver avatar en grande"
               >
@@ -132,8 +152,6 @@ export default function PublicProfileHeader({
                   Ver
                 </span>
               </button>
-
-                
             ) : (
               <div className="relative h-24 w-24 overflow-hidden rounded-full border-4 border-white bg-white shadow">
                 <img
@@ -141,24 +159,52 @@ export default function PublicProfileHeader({
                   alt={`Avatar genérico de ${user.name}`}
                   className="h-full w-full object-cover"
                 />
-
               </div>
             )}
           </div>
-        
-          {/* Datos públicos */}
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold text-gray-900">
-              {user.name}
-            </h1>
 
-            {user.isVerified && (
-              <BadgeCheck
-                className="size-6 text-[#13c4c9]"
-                aria-label="Usuario verificado"
-              />
+          {/* Nombre + Contactar */}
+          <div className="mt-3 flex items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-2">
+              <h1 className="truncate text-2xl font-bold text-gray-900">
+                {user.name}
+              </h1>
+
+              {user.isVerified && (
+                <BadgeCheck
+                  className="size-6 shrink-0 text-[#13c4c9]"
+                  aria-label="Usuario verificado"
+                />
+              )}
+            </div>
+
+            {user.phone && (
+              <button
+                type="button"
+                onClick={contactWhatsApp}
+                className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[#25D366] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#20bd5a]"
+              >
+                <MessageCircle className="size-5" />
+                <span className="hidden sm:inline">
+                  Contactar
+                </span>
+              </button>
             )}
           </div>
+
+          {/* Username */}
+          {user.userName && (
+            <p className="mt-1 text-sm text-gray-500">
+              @{user.userName}
+            </p>
+          )}
+
+          {/* Correo */}
+          {user.email && (
+            <p className="mt-1 text-sm text-gray-500">
+              {user.email}
+            </p>
+          )}
         </div>
       </section>
 
@@ -168,7 +214,6 @@ export default function PublicProfileHeader({
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-4"
           onClick={closeImageViewer}
         >
-          {/* Botón cerrar */}
           <button
             type="button"
             onClick={closeImageViewer}
@@ -178,7 +223,6 @@ export default function PublicProfileHeader({
             ×
           </button>
 
-          {/* Imagen */}
           <div
             className="flex h-full w-full items-center justify-center"
             onClick={(event) =>

@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -14,6 +13,7 @@ import { useEffect, useState } from "react";
 
 import PostImageGallery from "./PostImageGallery";
 import { apiFetch } from "@/lib/api";
+import { useVisitor } from "@/components/visitors/VisitorProvider";
 
 export interface Post {
   id: string;
@@ -44,17 +44,47 @@ export default function PostCard({
 }: PostCardProps) {
   const router = useRouter();
 
-  const { isSignedIn, getToken } = useAuth();
+  const {
+    isSignedIn,
+    getToken,
+  } = useAuth();
+
+  const {
+    visitor,
+    loading: visitorLoading,
+  } = useVisitor();
+
+  // -----------------------------
+  // Guardados
+  // -----------------------------
 
   const [saved, setSaved] = useState(false);
   const [saveLoading, setSaveLoading] =
     useState(false);
 
-  /*
-   * Cargar estado de publicación guardada
-   *
-   * Solo se consulta para usuarios autenticados.
-   */
+  // -----------------------------
+  // Likes
+  // -----------------------------
+
+  const [liked, setLiked] = useState(false);
+
+  const [likeCount, setLikeCount] =
+    useState(post.likes);
+
+  const [likeLoading, setLikeLoading] =
+    useState(false);
+
+  // Mantener el contador sincronizado
+  // cuando cambia la publicación.
+  useEffect(() => {
+    setLikeCount(post.likes);
+  }, [post.id, post.likes]);
+
+  // -----------------------------
+  // Cargar estado de publicación
+  // guardada
+  // -----------------------------
+
   useEffect(() => {
     if (!isSignedIn) {
       setSaved(false);
@@ -87,9 +117,49 @@ export default function PostCard({
     post.id,
   ]);
 
-  /*
-   * Guardar / quitar publicación
-   */
+  // -----------------------------
+  // Cargar estado del like
+  // -----------------------------
+
+  useEffect(() => {
+    if (visitorLoading) {
+      return;
+    }
+
+    async function loadLikeState() {
+      try {
+        const token = isSignedIn
+          ? await getToken()
+          : null;
+
+        const response =
+          await apiFetch<{ liked: boolean }>(
+            token,
+            `/posts/${post.id}/likes/me`,
+          );
+
+        setLiked(response.liked);
+      } catch (error) {
+        console.error(
+          "Error consultando estado del like:",
+          error,
+        );
+      }
+    }
+
+    loadLikeState();
+  }, [
+    post.id,
+    isSignedIn,
+    getToken,
+    visitorLoading,
+    visitor?.visitorId,
+  ]);
+
+  // -----------------------------
+  // Guardar / quitar publicación
+  // -----------------------------
+
   async function handleSave() {
     if (!isSignedIn || saveLoading) {
       return;
@@ -120,6 +190,52 @@ export default function PostCard({
     }
   }
 
+  // -----------------------------
+  // Me encanta
+  // -----------------------------
+
+  async function handleLike() {
+    if (likeLoading) {
+      return;
+    }
+
+    try {
+      setLikeLoading(true);
+
+      const token = isSignedIn
+        ? await getToken()
+        : null;
+
+      const response =
+        await apiFetch<{ liked: boolean }>(
+          token,
+          `/posts/${post.id}/likes`,
+          {
+            method: "POST",
+          },
+        );
+
+      setLiked(response.liked);
+
+      setLikeCount((current) =>
+        response.liked
+          ? current + 1
+          : Math.max(0, current - 1),
+      );
+    } catch (error) {
+      console.error(
+        "Error reaccionando a la publicación:",
+        error,
+      );
+    } finally {
+      setLikeLoading(false);
+    }
+  }
+
+  // -----------------------------
+  // Navegación al perfil
+  // -----------------------------
+
   function handleProfileClick() {
     if (post.authorModel === "User") {
       if (post.isOwnPost) {
@@ -145,6 +261,10 @@ export default function PostCard({
       );
     }
   }
+
+  // -----------------------------
+  // Navegación al detalle
+  // -----------------------------
 
   function handlePostClick() {
     router.push(`/post/${post.id}`);
@@ -198,9 +318,21 @@ export default function PostCard({
                     •
                   </span>
 
-                  <span className="text-[12px] font-medium text-[#f15a24]">
+                  <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-[#f15a24]">
                     Promoción
                   </span>
+
+                  {post.promotionEndsAt && (
+                    <span className="text-[11px] text-gray-400">
+                      · Hasta{" "}
+                      {new Date(
+                        post.promotionEndsAt,
+                      ).toLocaleDateString("es-CO", {
+                        day: "numeric",
+                        month: "short",
+                      })}
+                    </span>
+                  )}
                 </>
               )}
             </div>
@@ -229,28 +361,6 @@ export default function PostCard({
         </button>
       )}
 
-      {/* Fecha de promoción */}
-      {isPromotion &&
-        post.promotionEndsAt && (
-          <div className="px-4 pb-4">
-            <div className="rounded-lg bg-orange-50 px-3 py-2 text-sm text-[#f15a24]">
-              <span className="font-medium">
-                Promoción válida hasta:
-              </span>{" "}
-              {new Date(
-                post.promotionEndsAt,
-              ).toLocaleDateString(
-                "es-CO",
-                {
-                  day: "numeric",
-                  month: "long",
-                  year: "numeric",
-                },
-              )}
-            </div>
-          </div>
-        )}
-
       {/* Galería */}
       {post.images.length > 0 && (
         <div onClick={handlePostClick}>
@@ -264,19 +374,39 @@ export default function PostCard({
       {/* Acciones */}
       <div className="flex items-center justify-between px-4 py-3">
         <div className="flex items-center gap-5">
-          {/* Like */}
+
+          {/* Me encanta */}
           <button
             type="button"
-            className="flex items-center gap-1.5 text-gray-700 transition hover:text-red-500"
-            aria-label="Me gusta"
+            onClick={handleLike}
+            disabled={likeLoading}
+            aria-label={
+              liked
+                ? "Quitar me encanta"
+                : "Me encanta"
+            }
+            className={`flex items-center gap-1.5 transition ${
+              liked
+                ? "text-red-500"
+                : "text-gray-700 hover:text-red-500"
+            } ${
+              likeLoading
+                ? "opacity-60"
+                : ""
+            }`}
           >
             <Heart
               size={22}
               strokeWidth={1.8}
+              fill={
+                liked
+                  ? "currentColor"
+                  : "none"
+              }
             />
 
             <span className="text-sm">
-              {post.likes}
+              {likeCount}
             </span>
           </button>
 
