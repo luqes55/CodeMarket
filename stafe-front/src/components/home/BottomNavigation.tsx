@@ -2,7 +2,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@clerk/nextjs";
 import {
   Compass,
@@ -15,6 +15,7 @@ import CreatePostModal from "@/components/home/CreatePostModal";
 
 export default function BottomNavigation() {
   const router = useRouter();
+  const pathname = usePathname();
   const { isSignedIn } = useAuth();
 
   const [createPostOpen, setCreatePostOpen] = useState(false);
@@ -23,28 +24,24 @@ export default function BottomNavigation() {
     {
       label: "Inicio",
       icon: Home,
-      active: true,
       route: "/",
       requiresAuth: false,
     },
     {
       label: "Explorar",
       icon: Compass,
-      active: false,
       route: "/explorar",
       requiresAuth: false,
     },
     {
       label: "Publicar",
       icon: PlusSquare,
-      active: false,
       route: "/publicar",
       requiresAuth: true,
     },
     {
       label: "Perfil",
       icon: User,
-      active: false,
       route: "/perfil",
       requiresAuth: true,
     },
@@ -74,7 +71,10 @@ export default function BottomNavigation() {
 
   return (
     <>
-      <nav className="fixed bottom-0 left-0 right-0 z-50 border-t bg-white">
+      <nav
+        className="fixed bottom-0 left-0 right-0 z-50 border-t border-gray-200 bg-white"
+        aria-label="Navegación principal"
+      >
         <div
           className={`mx-auto flex h-[80px] max-w-[600px] items-center px-2 ${
             visibleNavigation.length === 2
@@ -84,6 +84,12 @@ export default function BottomNavigation() {
         >
           {visibleNavigation.map((item) => {
             const Icon = item.icon;
+
+            const isActive =
+              item.route === "/"
+                ? pathname === "/"
+                : pathname === item.route ||
+                  pathname.startsWith(`${item.route}/`);
 
             return (
               <button
@@ -96,18 +102,24 @@ export default function BottomNavigation() {
                     item.requiresAuth,
                   )
                 }
-                className={`flex min-w-[58px] flex-col items-center gap-1 ${
-                  item.active
+                aria-label={item.label}
+                aria-current={isActive ? "page" : undefined}
+                className={`flex min-w-[58px] flex-col items-center gap-1 transition-colors ${
+                  isActive
                     ? "text-[#f15a24]"
-                    : "text-gray-500"
+                    : "text-gray-500 hover:text-gray-800"
                 }`}
               >
                 <Icon
                   size={23}
-                  strokeWidth={item.active ? 2.5 : 1.8}
+                  strokeWidth={isActive ? 2.5 : 1.8}
                 />
 
-                <span className="text-[11px] font-medium">
+                <span
+                  className={`text-[11px] ${
+                    isActive ? "font-semibold" : "font-medium"
+                  }`}
+                >
                   {item.label}
                 </span>
               </button>

@@ -266,7 +266,7 @@ Santa{" "} <span className="text-[#f15a24]">Fe</span> </span> </Link>
                     </Link>
 
                     <Link
-                      href="/comercios"
+                      href="/mis-negocios"
                       onClick={() => setMenuOpen(false)}
                       className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-neutral-700 transition hover:bg-neutral-100"
                       role="menuitem"
@@ -405,7 +405,7 @@ Santa{" "} <span className="text-[#f15a24]">Fe</span> </span> </Link>
             </Link>
 
             <Link
-              href="/comercios"
+              href="/mis-negocios"
               onClick={closeMobileMenu}
               className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100"
             >

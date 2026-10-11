@@ -1,33 +1,63 @@
 
-import { PostsFeedResponse } from "@/types/post";
+const VISITOR_STORAGE_KEY = "stafe_visitor_id";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
-
-export async function getPostsFeed(
-  cursor?: string,
-  limit = 10,
-): Promise<PostsFeedResponse> {
-  const params = new URLSearchParams();
-
-  params.set("limit", String(limit));
-
-  if (cursor) {
-    params.set("cursor", cursor);
+function getVisitorId(): string {
+  if (typeof window === "undefined") {
+    return "";
   }
 
-  const response = await fetch(
-    `${API_URL}/posts/feed?${params.toString()}`,
-    {
-      method: "GET",
-      cache: "no-store",
-    },
+  let visitorId = window.localStorage.getItem(
+    VISITOR_STORAGE_KEY,
   );
 
+  if (!visitorId) {
+    visitorId = crypto.randomUUID();
+    window.localStorage.setItem(
+      VISITOR_STORAGE_KEY,
+      visitorId,
+    );
+  }
+
+  return visitorId;
+}
+
+export async function apiFetch<T>(
+  token: string | null | undefined,
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
+  const baseUrl =
+    process.env.NEXT_PUBLIC_API_URL ||
+    "http://localhost:3001/api";
+
+  const isFormData = init?.body instanceof FormData;
+  const visitorId = getVisitorId();
+
+  const headers: HeadersInit = {
+    ...(isFormData
+      ? {}
+      : { "Content-Type": "application/json" }),
+    ...(visitorId
+      ? { "X-Visitor-Id": visitorId }
+      : {}),
+    ...(token
+      ? { Authorization: `Bearer ${token}` }
+      : {}),
+    ...(init?.headers || {}),
+  };
+
+  const url = `${baseUrl.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`;
+
+  const response = await fetch(url, {
+    ...init,
+    headers,
+    cache: "no-store",
+  });
+
   if (!response.ok) {
-    throw new Error("No se pudieron obtener las publicaciones");
+    const message = await response.text();
+    throw new Error(message || `API error ${response.status}`);
   }
 
   return response.json();
 }
-
