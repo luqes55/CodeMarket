@@ -1,55 +1,86 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 
+import OfferingCard from "./OfferingCard";
 import PostCard, { Post } from "./PostCard";
 import { apiFetch } from "@/lib/api";
 
+interface BackendImage {
+  url?: string;
+}
+
+type ImageValue = BackendImage | string | null;
+
+interface BackendAuthor {
+  _id: string;
+  name?: string;
+  email?: string;
+  username?: string;
+  avatar?: ImageValue;
+  image?: ImageValue;
+  coverImage?: ImageValue;
+}
+
+interface BackendBusiness {
+  _id: string;
+  name?: string;
+  logo?: ImageValue;
+  image?: ImageValue;
+  coverImage?: ImageValue;
+  active?: boolean;
+}
+
 interface BackendPost {
   _id: string;
-
   authorModel: "User" | "Business";
+  author?: BackendAuthor | null;
+  business?: BackendBusiness | null;
+  type: "post" | "promotion" | "event";
+  content: string;
+  images: string[];
+  likesCount: number;
+  commentsCount: number;
+  promotionEndsAt?: string;
+  createdAt: string;
+}
 
-  author?: {
-    _id: string;
-    name?: string;
-    email?: string;
-    username?: string;
-
-    avatar?: {
-      _id: string;
-      url: string;
-      publicId: string;
-      folder: string;
-      format?: string;
-      width?: number;
-      height?: number;
-      size?: number;
-      uploadedBy: string;
-    };
-  };
-
+interface BackendOffering {
+  _id: string;
+  type:
+    | "PRODUCT"
+    | "MENU_ITEM"
+    | "SERVICE"
+    | "ROOM"
+    | "EXPERIENCE";
+  name: string;
+  description?: string;
+  price?: number | null;
+  images?: string[];
+  createdAt: string;
   business?: {
     _id: string;
     name?: string;
-  };
-
-  type: "post" | "promotion" | "event";
-
-  content: string;
-
-  images: string[];
-
-  likesCount: number;
-
-  commentsCount: number;
-
-  promotionEndsAt?: string;
-
-  createdAt: string;
+    logo?: string;
+    image?: string;
+    coverImage?: string;
+    active?: boolean;
+  } | null;
 }
+
+type FeedItem =
+  | {
+      kind: "post";
+      date: number;
+      post: Post;
+    }
+  | {
+      kind: "offering";
+      date: number;
+      offering: BackendOffering;
+    };
 
 interface FeedResponse {
   posts: BackendPost[];
@@ -60,336 +91,295 @@ interface CurrentUser {
   _id: string;
 }
 
+const DEFAULT_AVATAR = "/images/default-avatar.jfif";
 const VISITOR_STORAGE_KEY = "stafe_visitor_id";
 
-function formatDate(date: string) {
-  const createdAt = new Date(date);
-  const now = new Date();
-
-  const diff =
-    now.getTime() -
-    createdAt.getTime();
-
-  const minutes = Math.floor(
-    diff / (1000 * 60),
-  );
-
-  const hours = Math.floor(
-    diff / (1000 * 60 * 60),
-  );
-
-  const days = Math.floor(
-    diff / (1000 * 60 * 60 * 24),
-  );
-
-  if (minutes < 1) {
-    return "ahora";
+function getImageUrl(image?: ImageValue): string {
+  if (typeof image === "string") {
+    return image.trim();
   }
 
-  if (minutes < 60) {
-    return `hace ${minutes} min`;
+  if (image && typeof image.url === "string") {
+    return image.url.trim();
   }
 
-  if (hours < 24) {
-    return `hace ${hours} h`;
-  }
-
-  if (days < 30) {
-    return `hace ${days} días`;
-  }
-
-  return createdAt.toLocaleDateString(
-    "es-CO",
-    {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    },
-  );
+  return "";
 }
 
-function mapPost(
-  post: BackendPost,
-): Post {
-  const authorName =
-    post.business?.name ||
-    post.author?.name ||
-    "Usuario";
+function formatDate(date: string): string {
+  const createdAt = new Date(date);
+
+  if (Number.isNaN(createdAt.getTime())) {
+    return "";
+  }
+
+  const diff = Math.max(0, Date.now() - createdAt.getTime());
+
+  const minutes = Math.floor(diff / 60_000);
+  const hours = Math.floor(diff / 3_600_000);
+  const days = Math.floor(diff / 86_400_000);
+
+  if (minutes < 1) return "ahora";
+  if (minutes < 60) return `hace ${minutes} min`;
+  if (hours < 24) return `hace ${hours} h`;
+  if (days < 30) return `hace ${days} días`;
+
+  return createdAt.toLocaleDateString("es-CO", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function mapPost(post: BackendPost): Post {
+  const isBusinessPost = post.authorModel === "Business";
+
+  const authorId = isBusinessPost
+    ? post.business?._id || post.author?._id || ""
+    : post.author?._id || "";
+
+  const authorName = isBusinessPost
+    ? post.business?.name || post.author?.name || "Negocio"
+    : post.author?.name || "Usuario";
+
+  // Para negocios, el logo es la imagen principal del avatar.
+  // La portada solo se utiliza si no hay logo.
+  const businessAvatar = isBusinessPost
+    ? getImageUrl(post.business?.logo) ||
+      getImageUrl(post.business?.image) ||
+      getImageUrl(post.author?.image) ||
+      getImageUrl(post.business?.coverImage) ||
+      getImageUrl(post.author?.coverImage)
+    : "";
+
+  // Para usuarios, se prioriza su avatar de perfil.
+  const userAvatar = !isBusinessPost
+    ? getImageUrl(post.author?.avatar) ||
+      getImageUrl(post.author?.image)
+    : "";
+
+  const authorAvatar = isBusinessPost
+    ? businessAvatar
+    : userAvatar;
 
   return {
     id: post._id,
-
-    authorId:
-      post.author?._id ||
-      post.business?._id ||
-      "",
-
-    authorModel:
-      post.authorModel,
-
+    authorId,
+    authorModel: post.authorModel,
     authorName,
-
-    authorUsername:
-      post.author?.username ||
-      "",
-
-    authorAvatar:
-      post.author?.avatar?.url ??
-      "/images/default-avatar.jfif",
-
-    businessId:
-      post.business?._id,
-
-    content:
-      post.content,
-
-    images:
-      post.images ?? [],
-
-    createdAt:
-      formatDate(
-        post.createdAt,
-      ),
-
-    likes:
-      post.likesCount ?? 0,
-
-    comments:
-      post.commentsCount ?? 0,
-
-    // Tipo de publicación.
-    // Necesario para que PostCard pueda
-    // identificar promociones y eventos.
-    type:
-      post.type,
-
-    // Fecha de finalización de la promoción.
-    promotionEndsAt:
-      post.promotionEndsAt,
+    authorUsername: post.author?.username || "",
+    authorAvatar: authorAvatar || DEFAULT_AVATAR,
+    businessId: isBusinessPost
+      ? post.business?._id || post.author?._id
+      : post.business?._id,
+    content: post.content,
+    images: Array.isArray(post.images) ? post.images : [],
+    createdAt: formatDate(post.createdAt),
+    likes: post.likesCount ?? 0,
+    comments: post.commentsCount ?? 0,
+    type: post.type,
+    promotionEndsAt: post.promotionEndsAt,
   };
 }
 
 export default function FeedList() {
-  const {
-    getToken,
-    isLoaded,
-    isSignedIn,
-  } = useAuth();
+  const { getToken, isLoaded, isSignedIn } = useAuth();
 
-  const [posts, setPosts] =
-    useState<Post[]>([]);
+  const [items, setItems] = useState<FeedItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const [currentUserId, setCurrentUserId] =
-    useState<string | null>(null);
+  const loadPosts = useCallback(async () => {
+    if (!isLoaded) return;
 
-  const [loading, setLoading] =
-    useState(true);
-
-  const [error, setError] =
-    useState<string | null>(null);
-
-  async function loadPosts() {
     try {
       setLoading(true);
       setError(null);
 
-      let userId: string | null =
-        null;
+      let userId: string | null = null;
+      let token: string | null = null;
 
-      /*
-       * =====================================================
-       * 1. USUARIO AUTENTICADO
-       * =====================================================
-       */
-      if (
-        isLoaded &&
-        isSignedIn
-      ) {
-        const token =
-          await getToken();
+      if (isSignedIn) {
+        token = await getToken();
 
         if (token) {
-          const user =
-            await apiFetch<CurrentUser>(
-              token,
-              "/users/me",
-            );
-
-          userId =
-            user._id;
-
-          setCurrentUserId(
-            user._id,
+          const user = await apiFetch<CurrentUser>(
+            token,
+            "/users/me",
           );
+
+          userId = user._id;
         }
       }
 
-      /*
-       * =====================================================
-       * 2. IDENTIDAD DEL VISITANTE
-       * =====================================================
-       *
-       * Solo utilizamos visitorId cuando no existe
-       * una sesión autenticada.
-       */
-      let visitorId:
-        | string
-        | null = null;
+      // El visitante se identifica únicamente si no inició sesión.
+      let visitorId: string | null = null;
 
-      if (
-        isLoaded &&
-        !isSignedIn
-      ) {
-        visitorId =
-          localStorage.getItem(
-            VISITOR_STORAGE_KEY,
-          );
+      if (!isSignedIn && typeof window !== "undefined") {
+        visitorId = localStorage.getItem(VISITOR_STORAGE_KEY);
       }
 
-      /*
-       * =====================================================
-       * 3. HEADERS DEL FEED
-       * =====================================================
-       *
-       * apiFetch ya agrega automáticamente
-       * X-Visitor-Id cuando existe.
-       *
-       * Sin embargo, conservamos aquí la lógica actual
-       * del visitorId para no cambiar el comportamiento.
-       */
-      const feedHeaders:
-        HeadersInit = {};
+      const feedHeaders: HeadersInit = {};
 
       if (visitorId) {
-        feedHeaders[
-          "X-Visitor-Id"
-        ] = visitorId;
+        feedHeaders["X-Visitor-Id"] = visitorId;
       }
 
-      /*
-       * =====================================================
-       * 4. SOLICITAR FEED
-       * =====================================================
-       */
-      const token =
-        isSignedIn
-          ? await getToken()
-          : null;
+      const postResponse = await apiFetch<FeedResponse>(
+        token,
+        "/posts/feed?limit=10",
+        {
+          method: "GET",
+          headers: feedHeaders,
+        },
+      );
 
-      const data =
-        await apiFetch<FeedResponse>(
+      const backendPosts = Array.isArray(postResponse.posts)
+        ? postResponse.posts
+        : [];
+
+      if (process.env.NODE_ENV === "development") {
+        console.debug(
+          "Imágenes recibidas en el feed:",
+          backendPosts.map((post) => ({
+            postId: post._id,
+            authorModel: post.authorModel,
+            authorName: post.author?.name,
+            authorAvatar: post.author?.avatar,
+            authorImage: post.author?.image,
+            businessName: post.business?.name,
+            businessLogo: post.business?.logo,
+            businessImage: post.business?.image,
+            businessCoverImage: post.business?.coverImage,
+            mappedAvatar: mapPost(post).authorAvatar,
+          })),
+        );
+      }
+
+      const postItems: FeedItem[] = backendPosts.map(
+        (backendPost) => {
+          const post = mapPost(backendPost);
+
+          post.isOwnPost =
+            backendPost.authorModel === "User" &&
+            !!userId &&
+            backendPost.author?._id === userId;
+
+          const timestamp = new Date(
+            backendPost.createdAt,
+          ).getTime();
+
+          return {
+            kind: "post",
+            date: Number.isFinite(timestamp) ? timestamp : 0,
+            post,
+          };
+        },
+      );
+
+      // Una falla al consultar ofertas no oculta las publicaciones.
+      let offerings: BackendOffering[] = [];
+
+      try {
+        offerings = await apiFetch<BackendOffering[]>(
           token,
-          "/posts/feed?limit=10",
+          "/offerings/feed?limit=10",
           {
             method: "GET",
-            headers:
-              feedHeaders,
+            headers: feedHeaders,
           },
         );
-
-      /*
-       * =====================================================
-       * 5. MAPEAR PUBLICACIONES
-       * =====================================================
-       */
-      const mappedPosts =
-        data.posts.map(
-          (post) => {
-            const mappedPost =
-              mapPost(post);
-
-            return {
-              ...mappedPost,
-
-              isOwnPost:
-                post.authorModel ===
-                  "User" &&
-                !!userId &&
-                post.author?._id ===
-                  userId,
-            };
-          },
+      } catch (offeringError) {
+        console.error(
+          "No se pudieron cargar las ofertas comerciales:",
+          offeringError,
         );
+      }
 
-      setPosts(
-        mappedPosts,
-      );
+      const offeringItems: FeedItem[] = (
+        Array.isArray(offerings) ? offerings : []
+      )
+        .filter(
+          (offering) =>
+            !!offering._id &&
+            !!offering.name &&
+            !!offering.business?._id &&
+            offering.business.active !== false,
+        )
+        .map((offering) => {
+          const timestamp = new Date(
+            offering.createdAt,
+          ).getTime();
+
+          return {
+            kind: "offering" as const,
+            date: Number.isFinite(timestamp) ? timestamp : 0,
+            offering,
+          };
+        });
+
+      // Unifica publicaciones y ofertas, ordenándolas por fecha.
+      const combinedItems: FeedItem[] = [
+        ...postItems,
+        ...offeringItems,
+      ].sort((a, b) => b.date - a.date);
+
+      setItems(combinedItems);
     } catch (err) {
-      console.error(
-        "Error cargando publicaciones:",
-        err,
-      );
+      console.error("Error cargando el feed:", err);
 
       setError(
         err instanceof Error
           ? err.message
-          : "No se pudieron cargar las publicaciones",
+          : "No se pudo cargar el feed.",
       );
     } finally {
       setLoading(false);
     }
-  }
+  }, [getToken, isLoaded, isSignedIn]);
 
   useEffect(() => {
-    if (!isLoaded) {
-      return;
+    if (isLoaded) {
+      void loadPosts();
     }
+  }, [isLoaded, isSignedIn, loadPosts]);
 
-    loadPosts();
-  }, [
-    isLoaded,
-    isSignedIn,
-  ]);
-
-  /*
-   * =======================================================
-   * LOADING
-   * =======================================================
-   */
-  if (loading) {
+  if (!isLoaded || loading) {
     return (
-      <section className="divide-y divide-gray-100">
-        {[1, 2, 3].map(
-          (item) => (
-            <div
-              key={item}
-              className="animate-pulse bg-white p-4"
-            >
-              <div className="mb-4 flex items-center gap-3">
-                <div className="h-11 w-11 rounded-full bg-gray-200" />
+      <section
+        className="divide-y divide-gray-100"
+        aria-label="Cargando feed"
+      >
+        {[1, 2, 3].map((item) => (
+          <div
+            key={item}
+            className="animate-pulse bg-white p-4"
+          >
+            <div className="mb-4 flex items-center gap-3">
+              <div className="h-11 w-11 rounded-full bg-gray-200" />
 
-                <div className="space-y-2">
-                  <div className="h-4 w-32 rounded bg-gray-200" />
-
-                  <div className="h-3 w-20 rounded bg-gray-200" />
-                </div>
+              <div className="space-y-2">
+                <div className="h-4 w-32 rounded bg-gray-200" />
+                <div className="h-3 w-20 rounded bg-gray-200" />
               </div>
-
-              <div className="mb-4 h-16 rounded bg-gray-200" />
-
-              <div className="aspect-[4/3] w-full rounded bg-gray-200" />
             </div>
-          ),
-        )}
+
+            <div className="mb-4 h-16 rounded bg-gray-200" />
+            <div className="aspect-[4/3] w-full rounded bg-gray-200" />
+          </div>
+        ))}
       </section>
     );
   }
 
-  /*
-   * =======================================================
-   * ERROR
-   * =======================================================
-   */
   if (error) {
     return (
       <section className="p-8 text-center">
-        <p className="text-sm text-gray-500">
-          {error}
-        </p>
+        <p className="text-sm text-gray-500">{error}</p>
 
         <button
           type="button"
-          onClick={loadPosts}
+          onClick={() => void loadPosts()}
           className="mt-3 text-sm font-medium text-[#f15a24]"
         >
           Intentar nuevamente
@@ -398,18 +388,11 @@ export default function FeedList() {
     );
   }
 
-  /*
-   * =======================================================
-   * SIN PUBLICACIONES
-   * =======================================================
-   */
-  if (
-    posts.length === 0
-  ) {
+  if (items.length === 0) {
     return (
       <section className="p-8 text-center">
         <p className="text-gray-500">
-          Todavía no hay publicaciones.
+          Todavía no hay contenido para mostrar.
         </p>
 
         <p className="mt-1 text-sm text-gray-400">
@@ -419,21 +402,25 @@ export default function FeedList() {
     );
   }
 
-  /*
-   * =======================================================
-   * FEED
-   * =======================================================
-   */
   return (
     <section className="divide-y divide-gray-100">
-      {posts.map(
-        (post) => (
-          <PostCard
-            key={post.id}
-            post={post}
+      {items.map((item) => {
+        if (item.kind === "post") {
+          return (
+            <PostCard
+              key={`post-${item.post.id}`}
+              post={item.post}
+            />
+          );
+        }
+
+        return (
+          <OfferingCard
+            key={`offering-${item.offering._id}`}
+            offering={item.offering}
           />
-        ),
-      )}
+        );
+      })}
     </section>
   );
 }

@@ -68,6 +68,7 @@ function getCategory(category?: Business["category"]) {
 export default function BusinessAdminPage() {
   const params = useParams<{ businessId: string }>();
   const businessId = params.businessId;
+
   const { isLoaded, isSignedIn, getToken } = useAuth();
 
   const [business, setBusiness] = useState<Business | null>(null);
@@ -93,9 +94,10 @@ export default function BusinessAdminPage() {
         throw new Error("No se pudo obtener tu sesión.");
       }
 
+      // El panel privado continúa utilizando el ID de MongoDB.
       const result = await apiFetch<unknown>(
         token,
-        `/businesses/${businessId}`,
+        `/businesses/${encodeURIComponent(businessId)}`,
       );
 
       const normalized = normalizeBusiness(result);
@@ -152,6 +154,7 @@ export default function BusinessAdminPage() {
           </p>
 
           <button
+            type="button"
             onClick={() => void loadBusiness()}
             className="mt-4 inline-flex items-center gap-2 rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-700"
           >
@@ -170,31 +173,28 @@ export default function BusinessAdminPage() {
       )
     : [];
 
+  const publicBusinessUrl = `/comercios/${encodeURIComponent(
+    business.name.trim(),
+  )}`;
+
   const sections = [
     {
-      title: "Productos",
-      description: "Administra los productos o artículos de tu negocio.",
+      title: "Catálogo",
+      description:
+        "Crea y administra productos, platos, servicios y ofertas.",
       icon: Package,
-      label: "Próximamente",
+      href: `/mis-negocios/${encodeURIComponent(businessId)}/catalogo`,
+      label: "Administrar catálogo",
     },
     {
       title: "Promociones",
-      description: "Prepara ofertas y promociones para tus clientes.",
+      description:
+        "Gestiona las promociones y ofertas comerciales de tu negocio.",
       icon: Megaphone,
-      label: "Próximamente",
+      href: `/mis-negocios/${encodeURIComponent(businessId)}/promociones`,
+      label: "Ver promociones",
     },
-    {
-      title: "Imágenes",
-      description: "Organiza las imágenes y la presentación del comercio.",
-      icon: ImageIcon,
-      label: "Próximamente",
-    },
-    {
-      title: "Pedidos",
-      description: "Consulta y gestiona los pedidos de tus clientes.",
-      icon: ClipboardList,
-      label: "Próximamente",
-    },
+    
   ];
 
   return (
@@ -222,10 +222,8 @@ export default function BusinessAdminPage() {
         </p>
       </header>
 
-      {/* Información e imágenes del negocio */}
       <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
         <div className="flex flex-col sm:flex-row">
-          {/* Portada, logo y galería */}
           <div className="w-full bg-gray-100 sm:w-64 sm:shrink-0">
             <div className="relative h-48 sm:h-52">
               {business.coverImage ? (
@@ -276,7 +274,6 @@ export default function BusinessAdminPage() {
             )}
           </div>
 
-          {/* Datos del negocio */}
           <div className="min-w-0 flex-1 p-5 sm:p-7">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
@@ -319,14 +316,14 @@ export default function BusinessAdminPage() {
 
             <div className="mt-5 flex flex-wrap gap-3">
               <Link
-                href={`/mis-negocios/${businessId}`}
+                href={`/mis-negocios/${encodeURIComponent(businessId)}`}
                 className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
               >
                 Ver detalles
               </Link>
 
               <Link
-                href={`/comercios/${businessId}`}
+                href={publicBusinessUrl}
                 className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
               >
                 Ver comercio
@@ -334,7 +331,7 @@ export default function BusinessAdminPage() {
               </Link>
 
               <Link
-                href={`/mis-negocios/${businessId}/editar`}
+                href={`/mis-negocios/${encodeURIComponent(businessId)}/editar`}
                 className="inline-flex items-center gap-2 rounded-xl border border-blue-200 px-4 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50"
               >
                 <Settings size={16} />
@@ -345,7 +342,6 @@ export default function BusinessAdminPage() {
         </div>
       </section>
 
-      {/* Herramientas de administración */}
       <section className="mt-9">
         <h2 className="text-xl font-bold text-gray-900">
           Herramientas del negocio
@@ -360,13 +356,14 @@ export default function BusinessAdminPage() {
             const Icon = section.icon;
 
             return (
-              <article
+              <Link
                 key={section.title}
-                className="rounded-2xl border border-gray-200 bg-white p-5"
+                href={section.href}
+                className="block rounded-2xl border border-gray-200 bg-white p-5 transition hover:border-blue-200 hover:shadow-sm"
               >
                 <div className="flex items-start gap-4">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                    <Icon size={23} />
+                    <section.icon size={23} />
                   </div>
 
                   <div className="flex-1">
@@ -378,12 +375,12 @@ export default function BusinessAdminPage() {
                       {section.description}
                     </p>
 
-                    <span className="mt-3 inline-block rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
+                    <span className="mt-3 inline-block rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
                       {section.label}
                     </span>
                   </div>
                 </div>
-              </article>
+              </Link>
             );
           })}
         </div>

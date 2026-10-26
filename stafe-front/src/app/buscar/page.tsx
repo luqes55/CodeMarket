@@ -412,7 +412,7 @@ function SearchPageContent() {
                   return (
                     <Link
                       key={business._id}
-                      href={`/comercios/${business._id}`}
+                      href={`/comercios/${encodeURIComponent(business.name.trim())}`}
                       className="flex items-center gap-3 rounded-2xl border border-gray-200 bg-white p-3 transition hover:border-gray-400 hover:shadow-sm"
                     >
                       {image ? (

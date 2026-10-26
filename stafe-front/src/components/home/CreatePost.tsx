@@ -1,12 +1,55 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
-import { Image as ImageIcon } from "lucide-react";
+import { Image as ImageIcon, Store } from "lucide-react";
 import CreatePostModal from "./CreatePostModal";
-
 import { apiFetch } from "@/lib/api";
 import type { User as VitrinaUser } from "@/types/user";
+
+type PostingContext = {
+  mode: "personal" | "business";
+  businessId: string | null;
+  businessName: string | null;
+  businessImage: string | null;
+};
+
+const STORAGE_KEY = "vitrina_posting_context";
+const CHANGE_EVENT = "vitrina:posting-mode-change";
+
+const DEFAULT_CONTEXT: PostingContext = {
+  mode: "personal",
+  businessId: null,
+  businessName: null,
+  businessImage: null,
+};
+
+function readPostingContext(): PostingContext {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+
+    if (!stored) return DEFAULT_CONTEXT;
+
+    const parsed = JSON.parse(stored);
+
+    if (
+      parsed?.mode !== "business" ||
+      !parsed?.businessId
+    ) {
+      return DEFAULT_CONTEXT;
+    }
+
+    return {
+      mode: "business",
+      businessId: String(parsed.businessId),
+      businessName: parsed.businessName ?? null,
+      businessImage: parsed.businessImage ?? null,
+    };
+  } catch {
+    return DEFAULT_CONTEXT;
+  }
+}
 
 export default function CreatePost() {
   const { isLoaded, isSignedIn, getToken } = useAuth();
@@ -14,9 +57,8 @@ export default function CreatePost() {
   const [user, setUser] = useState<VitrinaUser | null>(null);
   const [open, setOpen] = useState(false);
   const [openImagePicker, setOpenImagePicker] = useState(false);
-
-  const avatarUrl =
-    user?.avatar?.url || "/images/default-avatar.jfif";
+  const [postingContext, setPostingContext] =
+    useState<PostingContext>(DEFAULT_CONTEXT);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) {
@@ -24,40 +66,77 @@ export default function CreatePost() {
       return;
     }
 
+    let cancelled = false;
+
     async function loadUser() {
       try {
         const token = await getToken();
 
-        if (!token) {
-          return;
-        }
+        if (!token) return;
 
         const currentUser = await apiFetch<VitrinaUser>(
           token,
           "/users/me",
         );
 
-        setUser(currentUser);
+        if (!cancelled) {
+          setUser(currentUser);
+        }
       } catch (error) {
         console.error("Error obteniendo el usuario:", error);
       }
     }
 
-    loadUser();
+    void loadUser();
+
+    return () => {
+      cancelled = true;
+    };
   }, [isLoaded, isSignedIn, getToken]);
 
-  // Mientras Clerk determina el estado de autenticación,
-  // no mostramos el componente.
-  if (!isLoaded) {
+  // Mantener sincronizado el modo elegido en el Navbar.
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn) {
+      setPostingContext(DEFAULT_CONTEXT);
+      return;
+    }
+
+    const syncContext = () => {
+      setPostingContext(readPostingContext());
+    };
+
+    syncContext();
+
+    window.addEventListener(CHANGE_EVENT, syncContext);
+    window.addEventListener("storage", syncContext);
+
+    return () => {
+      window.removeEventListener(CHANGE_EVENT, syncContext);
+      window.removeEventListener("storage", syncContext);
+    };
+  }, [isLoaded, isSignedIn]);
+
+  if (!isLoaded || !isSignedIn) {
     return null;
   }
 
-  // Visitantes y usuarios anónimos no pueden publicar.
-  if (!isSignedIn) {
-    return null;
-  }
+  const isBusinessMode =
+    postingContext.mode === "business" &&
+    Boolean(postingContext.businessId);
+
+  const displayName = isBusinessMode
+    ? postingContext.businessName || "Mi negocio"
+    : user?.name || "Usuario";
+
+  const avatarUrl = isBusinessMode
+    ? postingContext.businessImage ||
+      "/images/default-avatar.jfif"
+    : user?.avatar?.url ||
+      "/images/default-avatar.jfif";
 
   function handleOpen(imagePicker = false) {
+    // Leer de nuevo para evitar utilizar un contexto desactualizado.
+    setPostingContext(readPostingContext());
     setOpenImagePicker(imagePicker);
     setOpen(true);
   }
@@ -66,24 +145,28 @@ export default function CreatePost() {
     <>
       <section className="border-b border-gray-100 bg-white px-4 py-3">
         <div className="flex items-center gap-3">
-
-          {/* Avatar del usuario autenticado */}
           <img
             src={avatarUrl}
-            alt={user?.name || "Usuario"}
+            alt={displayName}
             className="h-10 w-10 shrink-0 rounded-full object-cover"
           />
 
-          {/* Input visual */}
           <button
             type="button"
             onClick={() => handleOpen(false)}
-            className="flex h-10 flex-1 items-center rounded-full bg-gray-100 px-4 text-left text-sm text-gray-500 transition hover:bg-gray-200"
+            className="flex h-10 flex-1 items-center gap-2 rounded-full bg-gray-100 px-4 text-left text-sm text-gray-500 transition hover:bg-gray-200"
           >
-            ¿Qué quieres compartir?
+            {isBusinessMode && (
+              <Store size={17} className="shrink-0" />
+            )}
+
+            <span className="truncate">
+              {isBusinessMode
+                ? `Publicar como ${displayName}`
+                : "¿Qué quieres compartir?"}
+            </span>
           </button>
 
-          {/* Imagen */}
           <button
             type="button"
             onClick={() => handleOpen(true)}
@@ -98,6 +181,15 @@ export default function CreatePost() {
       {open && (
         <CreatePostModal
           initialImagePicker={openImagePicker}
+          businessId={
+            isBusinessMode ? postingContext.businessId : null
+          }
+          businessName={
+            isBusinessMode ? postingContext.businessName : null
+          }
+          businessImage={
+            isBusinessMode ? postingContext.businessImage : null
+          }
           onClose={() => {
             setOpen(false);
             setOpenImagePicker(false);

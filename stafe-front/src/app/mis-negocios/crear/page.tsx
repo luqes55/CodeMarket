@@ -24,6 +24,7 @@ import {
   Trash2,
   Upload,
   X,
+  Clock,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 
@@ -83,7 +84,45 @@ type FormValues = {
   category: string;
 };
 
+type DayKey =
+  | "monday"
+  | "tuesday"
+  | "wednesday"
+  | "thursday"
+  | "friday"
+  | "saturday"
+  | "sunday";
+
+type TimeRange = {
+  open: string;
+  close: string;
+};
+
+type BusinessDayHours = {
+  day: DayKey;
+  closed: boolean;
+  intervals: TimeRange[];
+};
+
 const MAX_GALLERY_IMAGES = 20;
+
+const DAYS: { key: DayKey; label: string }[] = [
+  { key: "monday", label: "Lunes" },
+  { key: "tuesday", label: "Martes" },
+  { key: "wednesday", label: "Miércoles" },
+  { key: "thursday", label: "Jueves" },
+  { key: "friday", label: "Viernes" },
+  { key: "saturday", label: "Sábado" },
+  { key: "sunday", label: "Domingo" },
+];
+
+const INITIAL_BUSINESS_HOURS: BusinessDayHours[] = DAYS.map(
+  ({ key }) => ({
+    day: key,
+    closed: false,
+    intervals: [{ open: "08:00", close: "18:00" }],
+  }),
+);
 
 const initialForm: FormValues = {
   name: "",
@@ -165,6 +204,9 @@ export default function CrearNegocioPage() {
   );
   const [businessImages, setBusinessImages] =
     useState<BusinessImages>(initialImages);
+  const [businessHours, setBusinessHours] = useState<BusinessDayHours[]>(
+    INITIAL_BUSINESS_HOURS,
+  );
 
   const [loadingCategories, setLoadingCategories] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -174,9 +216,6 @@ export default function CrearNegocioPage() {
   const logoInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
-
-  // Conserva las URL de vista previa para liberarlas al desmontar
-  // el componente sin revocar las imágenes que siguen seleccionadas.
   const previewUrlsRef = useRef<Set<string>>(new Set());
 
   const selectedCategory = useMemo(
@@ -257,7 +296,9 @@ export default function CrearNegocioPage() {
   }
 
   function handleFormChange(
-    event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
+    event: ChangeEvent<
+      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+    >,
   ) {
     const { name, value } = event.target;
 
@@ -278,16 +319,12 @@ export default function CrearNegocioPage() {
       category: categoryId,
     }));
 
-    // Evita enviar valores de campos pertenecientes a otra categoría.
     setCustomFields({});
     setError("");
     setSuccess("");
   }
 
-  function handleCustomFieldChange(
-    key: string,
-    value: unknown,
-  ) {
+  function handleCustomFieldChange(key: string, value: unknown) {
     setCustomFields((current) => ({
       ...current,
       [key]: value,
@@ -301,8 +338,6 @@ export default function CrearNegocioPage() {
     field: "logo" | "coverImage",
   ) {
     const file = event.target.files?.[0];
-
-    // Permite seleccionar nuevamente el mismo archivo.
     event.target.value = "";
 
     if (!file) return;
@@ -334,13 +369,13 @@ export default function CrearNegocioPage() {
 
   function handleGalleryChange(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
-
     event.target.value = "";
 
     if (files.length === 0) return;
 
     const validFiles = files.filter(
-      (file) => file.type.startsWith("image/") &&
+      (file) =>
+        file.type.startsWith("image/") &&
         file.size <= 10 * 1024 * 1024,
     );
 
@@ -362,7 +397,6 @@ export default function CrearNegocioPage() {
 
       const acceptedFiles = validFiles.slice(0, available);
       const rejectedCount = validFiles.length - acceptedFiles.length;
-
       const newImages = acceptedFiles.map(createPreview);
 
       if (rejectedCount > 0) {
@@ -396,7 +430,6 @@ export default function CrearNegocioPage() {
   function removeGalleryImage(index: number) {
     setBusinessImages((current) => {
       const image = current.images[index];
-
       releasePreview(image);
 
       return {
@@ -406,6 +439,105 @@ export default function CrearNegocioPage() {
     });
 
     setError("");
+  }
+
+  function toggleDayClosed(day: DayKey, closed: boolean) {
+    setBusinessHours((current) =>
+      current.map((item) =>
+        item.day === day ? { ...item, closed } : item,
+      ),
+    );
+
+    setError("");
+  }
+
+  function updateTime(
+    day: DayKey,
+    index: number,
+    field: keyof TimeRange,
+    value: string,
+  ) {
+    setBusinessHours((current) =>
+      current.map((item) => {
+        if (item.day !== day) return item;
+
+        return {
+          ...item,
+          intervals: item.intervals.map((interval, i) =>
+            i === index ? { ...interval, [field]: value } : interval,
+          ),
+        };
+      }),
+    );
+
+    setError("");
+  }
+
+  function addTimeInterval(day: DayKey) {
+    setBusinessHours((current) =>
+      current.map((item) => {
+        if (item.day !== day || item.intervals.length >= 2) {
+          return item;
+        }
+
+        return {
+          ...item,
+          intervals: [
+            ...item.intervals,
+            { open: "14:00", close: "18:00" },
+          ],
+        };
+      }),
+    );
+  }
+
+  function removeTimeInterval(day: DayKey, index: number) {
+    setBusinessHours((current) =>
+      current.map((item) => {
+        if (item.day !== day) return item;
+
+        return {
+          ...item,
+          intervals: item.intervals.filter((_, i) => i !== index),
+        };
+      }),
+    );
+  }
+
+  function validateBusinessHours(): string | null {
+    for (const item of businessHours) {
+      if (item.closed) continue;
+
+      const label = DAYS.find((day) => day.key === item.day)?.label;
+
+      if (item.intervals.length === 0) {
+        return `Configura al menos una jornada para ${label}.`;
+      }
+
+      for (const interval of item.intervals) {
+        if (!interval.open || !interval.close) {
+          return `Completa las horas de apertura y cierre de ${label}.`;
+        }
+
+        if (interval.open >= interval.close) {
+          return `En ${label}, la hora de cierre debe ser posterior a la apertura.`;
+        }
+      }
+
+      if (item.intervals.length === 2) {
+        const [first, second] = item.intervals;
+
+        if (
+          first.open >= first.close ||
+          second.open >= second.close ||
+          first.close > second.open
+        ) {
+          return `Las jornadas de ${label} deben estar en orden y no pueden superponerse.`;
+        }
+      }
+    }
+
+    return null;
   }
 
   async function uploadBusinessImage(
@@ -511,6 +643,13 @@ export default function CrearNegocioPage() {
       }
     }
 
+    const hoursError = validateBusinessHours();
+
+    if (hoursError) {
+      setError(hoursError);
+      return;
+    }
+
     try {
       setSubmitting(true);
 
@@ -520,7 +659,6 @@ export default function CrearNegocioPage() {
         throw new Error("No se pudo obtener la sesión del usuario.");
       }
 
-      // 1. Subir el logo, si fue seleccionado.
       const logoUrl = businessImages.logo
         ? await uploadBusinessImage(
             token,
@@ -529,7 +667,6 @@ export default function CrearNegocioPage() {
           )
         : undefined;
 
-      // 2. Subir la portada, si fue seleccionada.
       const coverImageUrl = businessImages.coverImage
         ? await uploadBusinessImage(
             token,
@@ -538,7 +675,6 @@ export default function CrearNegocioPage() {
           )
         : undefined;
 
-      // 3. Subir las imágenes de la galería.
       const galleryUrls: string[] = [];
 
       for (const image of businessImages.images) {
@@ -551,7 +687,6 @@ export default function CrearNegocioPage() {
         galleryUrls.push(url);
       }
 
-      // 4. Crear el negocio con las URL devueltas por el servidor.
       const payload = {
         name: form.name.trim(),
         description: form.description.trim(),
@@ -559,6 +694,7 @@ export default function CrearNegocioPage() {
         address: form.address.trim(),
         category: form.category,
         customFields,
+        businessHours,
         ...(logoUrl ? { logo: logoUrl } : {}),
         ...(coverImageUrl ? { coverImage: coverImageUrl } : {}),
         images: galleryUrls,
@@ -628,13 +764,12 @@ export default function CrearNegocioPage() {
 
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
             Presenta tu negocio en Vitrina Comercial. Completa la información,
-            agrega tus imágenes y selecciona la categoría que mejor lo
-            representa.
+            configura tu horario, agrega imágenes y selecciona la categoría
+            que mejor lo representa.
           </p>
         </header>
 
         <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Información general */}
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
             <div className="mb-6 flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
@@ -735,7 +870,6 @@ export default function CrearNegocioPage() {
             </div>
           </section>
 
-          {/* Contacto y ubicación */}
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
             <div className="mb-6 flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
@@ -795,6 +929,150 @@ export default function CrearNegocioPage() {
             </div>
           </section>
 
+          {/* Horario de atención */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+            <div className="mb-6 flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                <Clock className="h-5 w-5" />
+              </div>
+
+              <div>
+                <h2 className="font-semibold text-slate-900">
+                  Horario de atención
+                </h2>
+                <p className="text-sm text-slate-500">
+                  Configura los días y las horas en que atiendes a tus clientes.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              {businessHours.map((item) => {
+                const dayLabel =
+                  DAYS.find((day) => day.key === item.day)?.label ??
+                  item.day;
+
+                return (
+                  <div
+                    key={item.day}
+                    className="rounded-xl border border-slate-200 p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="font-medium text-slate-800">
+                        {dayLabel}
+                      </span>
+
+                      <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
+                        <input
+                          type="checkbox"
+                          checked={item.closed}
+                          onChange={(event) =>
+                            toggleDayClosed(item.day, event.target.checked)
+                          }
+                          className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        Cerrado
+                      </label>
+                    </div>
+
+                    {!item.closed && (
+                      <div className="mt-4 space-y-3">
+                        {item.intervals.map((interval, index) => (
+                          <div
+                            key={`${item.day}-${index}`}
+                            className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_1fr_auto]"
+                          >
+                            <div>
+                              <label
+                                htmlFor={`${item.day}-open-${index}`}
+                                className="mb-1 block text-xs text-slate-500"
+                              >
+                                {index === 0
+                                  ? "Apertura"
+                                  : "Segunda apertura"}
+                              </label>
+
+                              <input
+                                id={`${item.day}-open-${index}`}
+                                type="time"
+                                value={interval.open}
+                                onChange={(event) =>
+                                  updateTime(
+                                    item.day,
+                                    index,
+                                    "open",
+                                    event.target.value,
+                                  )
+                                }
+                                required
+                                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                              />
+                            </div>
+
+                            <div>
+                              <label
+                                htmlFor={`${item.day}-close-${index}`}
+                                className="mb-1 block text-xs text-slate-500"
+                              >
+                                Cierre
+                              </label>
+
+                              <input
+                                id={`${item.day}-close-${index}`}
+                                type="time"
+                                value={interval.close}
+                                onChange={(event) =>
+                                  updateTime(
+                                    item.day,
+                                    index,
+                                    "close",
+                                    event.target.value,
+                                  )
+                                }
+                                required
+                                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                              />
+                            </div>
+
+                            {item.intervals.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  removeTimeInterval(item.day, index)
+                                }
+                                aria-label={`Eliminar jornada ${index + 1} de ${dayLabel}`}
+                                className="inline-flex items-center justify-center rounded-lg p-2.5 text-red-600 transition hover:bg-red-50"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+
+                        {item.intervals.length < 2 && (
+                          <button
+                            type="button"
+                            onClick={() => addTimeInterval(item.day)}
+                            className="inline-flex items-center gap-2 text-sm font-medium text-indigo-600 hover:text-indigo-700"
+                          >
+                            <Plus className="h-4 w-4" />
+                            Agregar otra jornada
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {item.closed && (
+                      <p className="mt-2 text-sm text-slate-500">
+                        Este negocio no atenderá al público este día.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
           {/* Imágenes del negocio */}
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
             <div className="mb-6 flex items-center gap-3">
@@ -813,7 +1091,6 @@ export default function CrearNegocioPage() {
             </div>
 
             <div className="space-y-6">
-              {/* Logo */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-slate-700">
                   Logo del negocio
@@ -875,7 +1152,6 @@ export default function CrearNegocioPage() {
                 </div>
               </div>
 
-              {/* Portada */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-slate-700">
                   Imagen de portada
@@ -945,7 +1221,6 @@ export default function CrearNegocioPage() {
                 />
               </div>
 
-              {/* Galería */}
               <div>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -1086,14 +1361,18 @@ export default function CrearNegocioPage() {
                             </option>
                           ))}
                         </select>
-                      ) : fieldType === "checkbox" ? (
+                      ) : fieldType === "checkbox" ||
+                        fieldType === "boolean" ? (
                         <label className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-700">
                           <input
                             id={`custom-${key}`}
                             type="checkbox"
                             checked={Boolean(value)}
                             onChange={(event) =>
-                              handleCustomFieldChange(key, event.target.checked)
+                              handleCustomFieldChange(
+                                key,
+                                event.target.checked,
+                              )
                             }
                             className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                           />
@@ -1103,7 +1382,7 @@ export default function CrearNegocioPage() {
                         <input
                           {...commonProps}
                           type={
-                            ["text", "number", "email", "tel", "url"].includes(
+                            ["text", "number", "email", "tel", "url", "date"].includes(
                               fieldType,
                             )
                               ? fieldType
@@ -1113,7 +1392,8 @@ export default function CrearNegocioPage() {
                           onChange={(event) =>
                             handleCustomFieldChange(
                               key,
-                              fieldType === "number" && event.target.value !== ""
+                              fieldType === "number" &&
+                                event.target.value !== ""
                                 ? Number(event.target.value)
                                 : event.target.value,
                             )
@@ -1127,7 +1407,6 @@ export default function CrearNegocioPage() {
             </section>
           )}
 
-          {/* Mensajes */}
           {error && (
             <div
               role="alert"
@@ -1147,7 +1426,6 @@ export default function CrearNegocioPage() {
             </div>
           )}
 
-          {/* Acciones */}
           <div className="flex flex-col-reverse gap-3 pb-8 sm:flex-row sm:justify-end">
             <button
               type="button"

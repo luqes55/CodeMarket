@@ -22,7 +22,7 @@ export default function AppChrome({
     <>
       <Navbar />
       
-      <div >
+      <div className="bg-gray-100">
         {children}
       </div>
 

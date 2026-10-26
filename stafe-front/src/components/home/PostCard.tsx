@@ -1,3 +1,4 @@
+
 "use client";
 
 import {
@@ -5,6 +6,7 @@ import {
   Heart,
   MessageCircle,
   MoreHorizontal,
+  Store,
 } from "lucide-react";
 
 import { useAuth } from "@clerk/nextjs";
@@ -14,6 +16,8 @@ import { useEffect, useState } from "react";
 import PostImageGallery from "./PostImageGallery";
 import { apiFetch } from "@/lib/api";
 import { useVisitor } from "@/components/visitors/VisitorProvider";
+
+const DEFAULT_AVATAR = "/images/default-avatar.jfif";
 
 export interface Post {
   id: string;
@@ -29,8 +33,6 @@ export interface Post {
   likes: number;
   comments: number;
   isOwnPost?: boolean;
-
-  // Solo aplica cuando type === "promotion"
   type?: "post" | "promotion" | "event";
   promotionEndsAt?: string;
 }
@@ -39,53 +41,41 @@ interface PostCardProps {
   post: Post;
 }
 
-export default function PostCard({
-  post,
-}: PostCardProps) {
+export default function PostCard({ post }: PostCardProps) {
   const router = useRouter();
-
-  const {
-    isSignedIn,
-    getToken,
-  } = useAuth();
-
-  const {
-    visitor,
-    loading: visitorLoading,
-  } = useVisitor();
-
-  // -----------------------------
-  // Guardados
-  // -----------------------------
+  const { isSignedIn, getToken } = useAuth();
+  const { visitor, loading: visitorLoading } = useVisitor();
 
   const [saved, setSaved] = useState(false);
-  const [saveLoading, setSaveLoading] =
-    useState(false);
-
-  // -----------------------------
-  // Likes
-  // -----------------------------
+  const [saveLoading, setSaveLoading] = useState(false);
 
   const [liked, setLiked] = useState(false);
+  const [likeCount, setLikeCount] = useState(post.likes);
+  const [likeLoading, setLikeLoading] = useState(false);
 
-  const [likeCount, setLikeCount] =
-    useState(post.likes);
+  const isBusinessPost = post.authorModel === "Business";
 
-  const [likeLoading, setLikeLoading] =
-    useState(false);
+  const displayName =
+    post.authorName?.trim() ||
+    (isBusinessPost ? "Negocio" : "Usuario");
 
-  // Mantener el contador sincronizado
-  // cuando cambia la publicación.
+  const displayAvatar =
+    typeof post.authorAvatar === "string" &&
+    post.authorAvatar.trim()
+      ? post.authorAvatar.trim()
+      : DEFAULT_AVATAR;
+
+  const isPromotion = post.type === "promotion";
+
+  // Sincronizar el contador cuando cambie la publicación.
   useEffect(() => {
     setLikeCount(post.likes);
   }, [post.id, post.likes]);
 
-  // -----------------------------
-  // Cargar estado de publicación
-  // guardada
-  // -----------------------------
-
+  // Consultar si el usuario guardó la publicación.
   useEffect(() => {
+    let cancelled = false;
+
     if (!isSignedIn) {
       setSaved(false);
       return;
@@ -95,59 +85,68 @@ export default function PostCard({
       try {
         const token = await getToken();
 
-        const response =
-          await apiFetch<{ saved: boolean }>(
-            token,
-            `/posts/${post.id}/saved/me`,
-          );
+        if (!token || cancelled) return;
 
-        setSaved(response.saved);
-      } catch (error) {
-        console.error(
-          "Error consultando publicación guardada:",
-          error,
+        const response = await apiFetch<{ saved: boolean }>(
+          token,
+          `/posts/${post.id}/saved/me`,
         );
+
+        if (!cancelled) {
+          setSaved(response.saved);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          console.error(
+            "Error consultando publicación guardada:",
+            error,
+          );
+        }
       }
     }
 
-    loadSavedState();
-  }, [
-    isSignedIn,
-    getToken,
-    post.id,
-  ]);
+    void loadSavedState();
 
-  // -----------------------------
-  // Cargar estado del like
-  // -----------------------------
+    return () => {
+      cancelled = true;
+    };
+  }, [isSignedIn, getToken, post.id]);
 
+  // Consultar si el usuario o visitante ya reaccionó.
   useEffect(() => {
-    if (visitorLoading) {
-      return;
-    }
+    let cancelled = false;
+
+    if (visitorLoading) return;
 
     async function loadLikeState() {
       try {
-        const token = isSignedIn
-          ? await getToken()
-          : null;
+        const token = isSignedIn ? await getToken() : null;
 
-        const response =
-          await apiFetch<{ liked: boolean }>(
-            token,
-            `/posts/${post.id}/likes/me`,
-          );
+        if (cancelled) return;
 
-        setLiked(response.liked);
-      } catch (error) {
-        console.error(
-          "Error consultando estado del like:",
-          error,
+        const response = await apiFetch<{ liked: boolean }>(
+          token,
+          `/posts/${post.id}/likes/me`,
         );
+
+        if (!cancelled) {
+          setLiked(response.liked);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          console.error(
+            "Error consultando estado del like:",
+            error,
+          );
+        }
       }
     }
 
-    loadLikeState();
+    void loadLikeState();
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     post.id,
     isSignedIn,
@@ -156,64 +155,45 @@ export default function PostCard({
     visitor?.visitorId,
   ]);
 
-  // -----------------------------
-  // Guardar / quitar publicación
-  // -----------------------------
-
+  // Guardar o quitar de guardados.
   async function handleSave() {
-    if (!isSignedIn || saveLoading) {
-      return;
-    }
+    if (!isSignedIn || saveLoading) return;
 
     try {
       setSaveLoading(true);
 
       const token = await getToken();
 
-      const response =
-        await apiFetch<{ saved: boolean }>(
-          token,
-          `/posts/${post.id}/saved`,
-          {
-            method: "POST",
-          },
-        );
+      if (!token) return;
+
+      const response = await apiFetch<{ saved: boolean }>(
+        token,
+        `/posts/${post.id}/saved`,
+        { method: "POST" },
+      );
 
       setSaved(response.saved);
     } catch (error) {
-      console.error(
-        "Error guardando publicación:",
-        error,
-      );
+      console.error("Error guardando publicación:", error);
     } finally {
       setSaveLoading(false);
     }
   }
 
-  // -----------------------------
-  // Me encanta
-  // -----------------------------
-
+  // Dar o quitar "Me encanta".
   async function handleLike() {
-    if (likeLoading) {
-      return;
-    }
+    if (likeLoading) return;
 
     try {
       setLikeLoading(true);
 
-      const token = isSignedIn
-        ? await getToken()
-        : null;
+      const token = isSignedIn ? await getToken() : null;
 
-      const response =
-        await apiFetch<{ liked: boolean }>(
-          token,
-          `/posts/${post.id}/likes`,
-          {
-            method: "POST",
-          },
-        );
+      const response = await apiFetch<{ liked: boolean }>(
+        token,
+        `/posts/${post.id}/likes`,
+        { method: "POST" },
+      );
 
       setLiked(response.liked);
 
@@ -232,67 +212,58 @@ export default function PostCard({
     }
   }
 
-  // -----------------------------
-  // Navegación al perfil
-  // -----------------------------
-
+  // Abrir el perfil del usuario o negocio.
   function handleProfileClick() {
-    if (post.authorModel === "User") {
-      if (post.isOwnPost) {
-        router.push("/perfil");
-        return;
-      }
+    if (isBusinessPost) {
+      const businessId = post.businessId || post.authorId;
 
-      if (post.authorName) {
-        router.push(
-          `/usuario/${post.authorName}`,
-        );
+      if (businessId) {
+        router.push(`/comercios/${businessId}`);
       }
 
       return;
     }
 
-    if (
-      post.authorModel === "Business" &&
-      post.businessId
-    ) {
-      router.push(
-        `/comercios/${post.businessId}`,
-      );
+    if (post.isOwnPost) {
+      router.push("/perfil");
+      return;
+    }
+
+    if (post.authorUsername) {
+      router.push(`/usuario/${post.authorUsername}`);
+      return;
+    }
+
+    if (post.authorId) {
+      router.push(`/usuario/${post.authorId}`);
     }
   }
-
-  // -----------------------------
-  // Navegación al detalle
-  // -----------------------------
 
   function handlePostClick() {
     router.push(`/post/${post.id}`);
   }
 
-  const isPromotion =
-    post.type === "promotion";
-
   return (
     <article className="border-b border-gray-100 bg-white">
-      {/* Encabezado */}
+      {/* Encabezado: usuario o negocio */}
       <div className="flex items-center justify-between px-4 py-4">
         <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
             onClick={handleProfileClick}
             className="shrink-0"
-            aria-label={`Ver perfil de ${post.authorName}`}
+            aria-label={`Ver perfil de ${displayName}`}
           >
             <img
-              src={
-                post.authorAvatar ||
-                "/images/default-avatar.jfif"
-              }
-              alt={post.authorName}
+              src={displayAvatar}
+              alt={`Foto de ${displayName}`}
               onError={(event) => {
-                event.currentTarget.src =
-                  "/images/default-avatar.jfif";
+                const image = event.currentTarget;
+
+                if (!image.src.endsWith(DEFAULT_AVATAR)) {
+                  image.onerror = null;
+                  image.src = DEFAULT_AVATAR;
+                }
               }}
               className="h-11 w-11 rounded-full border border-gray-200 object-cover"
             />
@@ -304,19 +275,28 @@ export default function PostCard({
               onClick={handleProfileClick}
               className="block max-w-full truncate text-left text-[15px] font-semibold text-gray-900 hover:underline"
             >
-              {post.authorName}
+              {displayName}
             </button>
 
-            <div className="mt-0.5 flex items-center gap-2">
+            <div className="mt-0.5 flex flex-wrap items-center gap-2">
+              {isBusinessPost && (
+                <span className="inline-flex items-center gap-1 text-xs text-gray-500">
+                  <Store size={13} />
+                  Negocio
+                </span>
+              )}
+
+              {isBusinessPost && (
+                <span className="text-gray-300">·</span>
+              )}
+
               <p className="text-[13px] text-gray-500">
                 {post.createdAt}
               </p>
 
               {isPromotion && (
                 <>
-                  <span className="text-gray-300">
-                    •
-                  </span>
+                  <span className="text-gray-300">·</span>
 
                   <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-[#f15a24]">
                     Promoción
@@ -324,7 +304,7 @@ export default function PostCard({
 
                   {post.promotionEndsAt && (
                     <span className="text-[11px] text-gray-400">
-                      · Hasta{" "}
+                      Hasta{" "}
                       {new Date(
                         post.promotionEndsAt,
                       ).toLocaleDateString("es-CO", {
@@ -361,12 +341,12 @@ export default function PostCard({
         </button>
       )}
 
-      {/* Galería */}
+      {/* Galería de imágenes */}
       {post.images.length > 0 && (
         <div onClick={handlePostClick}>
           <PostImageGallery
             images={post.images}
-            authorName={post.authorName}
+            authorName={displayName}
           />
         </div>
       )}
@@ -374,62 +354,38 @@ export default function PostCard({
       {/* Acciones */}
       <div className="flex items-center justify-between px-4 py-3">
         <div className="flex items-center gap-5">
-
-          {/* Me encanta */}
           <button
             type="button"
             onClick={handleLike}
             disabled={likeLoading}
             aria-label={
-              liked
-                ? "Quitar me encanta"
-                : "Me encanta"
+              liked ? "Quitar me encanta" : "Me encanta"
             }
             className={`flex items-center gap-1.5 transition ${
               liked
                 ? "text-red-500"
                 : "text-gray-700 hover:text-red-500"
-            } ${
-              likeLoading
-                ? "opacity-60"
-                : ""
-            }`}
+            } ${likeLoading ? "opacity-60" : ""}`}
           >
             <Heart
               size={22}
               strokeWidth={1.8}
-              fill={
-                liked
-                  ? "currentColor"
-                  : "none"
-              }
+              fill={liked ? "currentColor" : "none"}
             />
-
-            <span className="text-sm">
-              {likeCount}
-            </span>
+            <span className="text-sm">{likeCount}</span>
           </button>
 
-          {/* Comentarios */}
           <button
             type="button"
             onClick={handlePostClick}
             className="flex items-center gap-1.5 text-gray-700 transition hover:text-gray-900"
             aria-label="Comentarios"
           >
-            <MessageCircle
-              size={22}
-              strokeWidth={1.8}
-            />
-
-            <span className="text-sm">
-              {post.comments}
-            </span>
+            <MessageCircle size={22} strokeWidth={1.8} />
+            <span className="text-sm">{post.comments}</span>
           </button>
         </div>
 
-        {/* Guardar
-            Solo aparece para usuarios autenticados */}
         {isSignedIn && (
           <button
             type="button"
@@ -444,16 +400,12 @@ export default function PostCard({
               saved
                 ? "text-[#f15a24]"
                 : "text-gray-700 hover:bg-gray-100 hover:text-[#f15a24]"
-            }`}
+            } ${saveLoading ? "opacity-60" : ""}`}
           >
             <Bookmark
               size={22}
               strokeWidth={1.8}
-              fill={
-                saved
-                  ? "currentColor"
-                  : "none"
-              }
+              fill={saved ? "currentColor" : "none"}
             />
           </button>
         )}

@@ -4,7 +4,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useAuth } from "@clerk/nextjs";
 import {
   Store,
   MapPin,
@@ -40,8 +39,13 @@ function normalizeBusiness(data: unknown): Business | null {
   for (const key of ["business", "data"]) {
     const nested = value[key];
 
-    if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+    if (
+      nested &&
+      typeof nested === "object" &&
+      !Array.isArray(nested)
+    ) {
       const result = normalizeBusiness(nested);
+
       if (result) return result;
     }
   }
@@ -55,41 +59,48 @@ function normalizeBusiness(data: unknown): Business | null {
 
 function getCategory(category?: Business["category"]) {
   if (!category) return "Sin categoría";
-  if (typeof category === "string") return category;
+
+  if (typeof category === "string") {
+    return category;
+  }
+
   return category.name || "Sin categoría";
 }
 
 export default function BusinessDetailPage() {
   const params = useParams<{ businessId: string }>();
-  const businessId = params.businessId;
-  const { isLoaded, isSignedIn, getToken } = useAuth();
+
+  // La carpeta dinámica puede seguir llamándose [businessId],
+  // pero su valor ahora contiene el nombre del negocio.
+  const businessName = decodeURIComponent(
+    Array.isArray(params.businessId)
+      ? params.businessId[0]
+      : params.businessId,
+  );
 
   const [business, setBusiness] = useState<Business | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const loadBusiness = useCallback(async () => {
-    if (!isLoaded) return;
-
-    if (!isSignedIn) {
-      setError("Inicia sesión para consultar este negocio.");
+    if (!businessName?.trim()) {
+      setError("No se especificó el nombre del negocio.");
       setLoading(false);
       return;
     }
 
     setLoading(true);
     setError("");
+    setBusiness(null);
 
     try {
-      const token = await getToken();
-
-      if (!token) {
-        throw new Error("No se pudo obtener tu sesión.");
-      }
-
+      // Consulta pública por el nombre real del negocio.
+      // No requiere iniciar sesión.
       const result = await apiFetch<unknown>(
-        token,
-        `/businesses/${businessId}`,
+        undefined,
+        `/businesses/${encodeURIComponent(
+          businessName.trim(),
+        )}`,
       );
 
       const normalized = normalizeBusiness(result);
@@ -110,13 +121,13 @@ export default function BusinessDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [isLoaded, isSignedIn, getToken, businessId]);
+  }, [businessName]);
 
   useEffect(() => {
     void loadBusiness();
   }, [loadBusiness]);
 
-  if (!isLoaded || loading) {
+  if (loading) {
     return (
       <main className="flex min-h-[60vh] items-center justify-center gap-3 text-gray-500">
         <LoaderCircle className="animate-spin" size={25} />
@@ -129,11 +140,11 @@ export default function BusinessDetailPage() {
     return (
       <main className="mx-auto max-w-3xl px-4 py-10">
         <Link
-          href="/mis-negocios"
+          href="/explorar"
           className="mb-6 inline-flex items-center gap-2 text-sm text-gray-600 hover:text-blue-600"
         >
           <ArrowLeft size={17} />
-          Volver a mis negocios
+          Volver a explorar
         </Link>
 
         <div className="rounded-2xl border border-red-200 bg-red-50 p-5">
@@ -148,6 +159,7 @@ export default function BusinessDetailPage() {
           </p>
 
           <button
+            type="button"
             onClick={() => void loadBusiness()}
             className="mt-4 inline-flex items-center gap-2 rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-700"
           >
@@ -166,18 +178,20 @@ export default function BusinessDetailPage() {
       )
     : [];
 
+  const businessId = business._id || business.id;
+
   return (
     <main className="mx-auto min-h-screen max-w-4xl px-4 py-6 pb-24 sm:px-6 sm:py-10">
       <Link
-        href="/mis-negocios"
+        href="/explorar"
         className="mb-6 inline-flex items-center gap-2 text-sm text-gray-600 hover:text-blue-600"
       >
         <ArrowLeft size={17} />
-        Volver a mis negocios
+        Volver a explorar
       </Link>
 
       <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
-        {/* Portada del negocio */}
+        {/* Portada */}
         <div className="relative flex h-52 items-center justify-center bg-gray-100 sm:h-72">
           {business.coverImage ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -234,13 +248,15 @@ export default function BusinessDetailPage() {
               </div>
             </div>
 
-            <Link
-              href={`/mis-negocios/${businessId}/admin`}
-              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
-            >
-              <Settings size={18} />
-              Administrar
-            </Link>
+            {businessId && (
+              <Link
+                href={`/mis-negocios/${encodeURIComponent(businessId)}/admin`}
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
+              >
+                <Settings size={18} />
+                Administrar
+              </Link>
+            )}
           </div>
 
           {/* Descripción */}
@@ -292,7 +308,7 @@ export default function BusinessDetailPage() {
             </div>
           </div>
 
-          {/* Galería de imágenes */}
+          {/* Galería */}
           <div className="mt-8 border-t border-gray-100 pt-6">
             <div className="mb-4 flex items-center gap-2">
               <ImageIcon size={20} className="text-gray-500" />

@@ -1,3 +1,4 @@
+
 "use client";
 
 import {
@@ -13,6 +14,8 @@ import {
   Image as ImageIcon,
   Loader2,
   Send,
+  Store,
+  User,
   X,
 } from "lucide-react";
 
@@ -30,71 +33,55 @@ type SelectedImage = {
 type CreatePostModalProps = {
   onClose: () => void;
   initialImagePicker?: boolean;
+  businessId?: string | null;
+  businessName?: string | null;
+  businessImage?: string | null;
 };
 
 export default function CreatePostModal({
   onClose,
   initialImagePicker = false,
+  businessId = null,
+  businessName = null,
+  businessImage = null,
 }: CreatePostModalProps) {
   const { getToken, isSignedIn } = useAuth();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const [content, setContent] = useState("");
   const [type, setType] = useState<PostType>("post");
-  const [promotionEndsAt, setPromotionEndsAt] =
-    useState("");
-
-  const [images, setImages] = useState<SelectedImage[]>(
-    [],
-  );
-
+  const [promotionEndsAt, setPromotionEndsAt] = useState("");
+  const [images, setImages] = useState<SelectedImage[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(
-    null,
-  );
+  const [error, setError] = useState<string | null>(null);
 
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const isBusinessMode = Boolean(businessId);
 
-  function handleContentChange(
-    event: ChangeEvent<HTMLTextAreaElement>,
-    ) {
-    const value = event.target.value;
-
-    setContent(value);
-
-    event.target.style.height = "auto";
-    event.target.style.height = `${event.target.scrollHeight}px`;
-    }
-
-  /**
-   * Abrir automáticamente el selector de imágenes
-   * cuando se abrió desde el botón de imagen.
-   */
+  // Abrir el selector de imágenes si se solicitó desde el botón de imagen.
   useEffect(() => {
-    if (initialImagePicker) {
-      const timeout = setTimeout(() => {
-        fileInputRef.current?.click();
-      }, 150);
+    if (!initialImagePicker) return;
 
-      return () => clearTimeout(timeout);
-    }
+    const timeout = window.setTimeout(() => {
+      fileInputRef.current?.click();
+    }, 150);
+
+    return () => window.clearTimeout(timeout);
   }, [initialImagePicker]);
 
-  /**
-   * Limpiar previews al desmontar.
-   */
+  // Limpiar las URL temporales de las imágenes al desmontar.
   useEffect(() => {
     return () => {
       images.forEach((image) => {
         URL.revokeObjectURL(image.preview);
       });
     };
+    // Solo limpiar al desmontar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /**
-   * Cerrar con ESC.
-   */
+  // Cerrar con Escape.
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape" && !loading) {
@@ -102,26 +89,25 @@ export default function CreatePostModal({
       }
     }
 
-    document.addEventListener(
-      "keydown",
-      handleKeyDown,
-    );
+    document.addEventListener("keydown", handleKeyDown);
 
     return () => {
-      document.removeEventListener(
-        "keydown",
-        handleKeyDown,
-      );
+      document.removeEventListener("keydown", handleKeyDown);
     };
   }, [loading, onClose]);
 
-  /**
-   * Cambiar tipo de publicación.
-   *
-   * Si volvemos de promoción a publicación,
-   * eliminamos la fecha porque solo aplica
-   * a promociones.
-   */
+  function handleContentChange(
+    event: ChangeEvent<HTMLTextAreaElement>,
+  ) {
+    const value = event.target.value;
+
+    setContent(value);
+
+    event.target.style.height = "auto";
+    event.target.style.height =
+      `${event.target.scrollHeight}px`;
+  }
+
   function handleTypeChange(nextType: PostType) {
     setType(nextType);
     setError(null);
@@ -131,21 +117,12 @@ export default function CreatePostModal({
     }
   }
 
-  /**
-   * Seleccionar imágenes.
-   *
-   * No existe límite de cantidad.
-   */
   function handleImageChange(
     event: ChangeEvent<HTMLInputElement>,
   ) {
-    const files = Array.from(
-      event.target.files ?? [],
-    );
+    const files = Array.from(event.target.files ?? []);
 
-    if (!files.length) {
-      return;
-    }
+    if (!files.length) return;
 
     setError(null);
 
@@ -154,10 +131,7 @@ export default function CreatePostModal({
     );
 
     if (!selected.length) {
-      setError(
-        "Solo puedes seleccionar archivos de imagen.",
-      );
-
+      setError("Solo puedes seleccionar archivos de imagen.");
       event.target.value = "";
       return;
     }
@@ -167,18 +141,12 @@ export default function CreatePostModal({
       preview: URL.createObjectURL(file),
     }));
 
-    setImages((current) => [
-      ...current,
-      ...newImages,
-    ]);
+    setImages((current) => [...current, ...newImages]);
 
-    // Permite volver a seleccionar los mismos archivos
+    // Permite seleccionar nuevamente los mismos archivos.
     event.target.value = "";
   }
 
-  /**
-   * Eliminar una imagen.
-   */
   function removeImage(index: number) {
     setImages((current) => {
       const image = current[index];
@@ -188,15 +156,11 @@ export default function CreatePostModal({
       }
 
       return current.filter(
-        (_, imageIndex) =>
-          imageIndex !== index,
+        (_, imageIndex) => imageIndex !== index,
       );
     });
   }
 
-  /**
-   * Subir todas las imágenes a Cloudinary.
-   */
   async function uploadImages(
     token: string,
   ): Promise<string[]> {
@@ -219,14 +183,11 @@ export default function CreatePostModal({
         },
       );
 
-      const data = await response
-        .json()
-        .catch(() => null);
+      const data = await response.json().catch(() => null);
 
       if (!response.ok) {
         throw new Error(
-          data?.message ??
-            "No se pudo subir una imagen.",
+          data?.message ?? "No se pudo subir una imagen.",
         );
       }
 
@@ -247,17 +208,15 @@ export default function CreatePostModal({
     return urls;
   }
 
-  /**
-   * Publicar.
-   */
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault();
 
+    if (loading) return;
+
     const text = content.trim();
 
-    // Debe existir contenido o al menos una imagen.
     if (!text && images.length === 0) {
       setError(
         "Escribe algo o agrega al menos una imagen.",
@@ -265,18 +224,11 @@ export default function CreatePostModal({
       return;
     }
 
-    // Autenticación.
     if (!isSignedIn) {
-      setError(
-        "Debes iniciar sesión para publicar.",
-      );
+      setError("Debes iniciar sesión para publicar.");
       return;
     }
 
-    /**
-     * La fecha solamente es obligatoria
-     * para promociones.
-     */
     if (type === "promotion") {
       if (!promotionEndsAt) {
         setError(
@@ -289,7 +241,10 @@ export default function CreatePostModal({
         `${promotionEndsAt}T23:59:59`,
       );
 
-      if (selectedDate <= new Date()) {
+      if (
+        Number.isNaN(selectedDate.getTime()) ||
+        selectedDate <= new Date()
+      ) {
         setError(
           "La fecha límite debe ser posterior a la fecha actual.",
         );
@@ -309,69 +264,60 @@ export default function CreatePostModal({
         );
       }
 
-      /**
-       * 1. Subir imágenes.
-       */
-      const imageUrls =
-        await uploadImages(token);
+      // 1. Subir las imágenes.
+      const imageUrls = await uploadImages(token);
 
-      /**
-       * 2. Crear payload.
-       *
-       * La fecha SOLO se incluye si es promoción.
-       */
+      // 2. Preparar la publicación.
       const payload: {
         content: string;
         type: PostType;
         images: string[];
         promotionEndsAt?: string;
+        business?: string;
       } = {
         content: text,
         type,
         images: imageUrls,
       };
 
-      if (type === "promotion") {
-        payload.promotionEndsAt =
-          new Date(
-            `${promotionEndsAt}T23:59:59`,
-          ).toISOString();
+      // IMPORTANTE: asociar la publicación al negocio seleccionado.
+      if (businessId) {
+        payload.business = businessId;
       }
 
-      /**
-       * 3. Crear publicación.
-       */
-      const response = await fetch(
-        `${API_URL}/posts`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(payload),
-        },
-      );
+      if (type === "promotion") {
+        payload.promotionEndsAt = new Date(
+          `${promotionEndsAt}T23:59:59`,
+        ).toISOString();
+      }
 
-      const data = await response
-        .json()
-        .catch(() => null);
+      // 3. Enviar la publicación al backend.
+      const response = await fetch(`${API_URL}/posts`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await response.json().catch(() => null);
 
       if (!response.ok) {
+        const message = Array.isArray(data?.message)
+          ? data.message.join(", ")
+          : data?.message;
+
         throw new Error(
-          data?.message ??
-            "No se pudo crear la publicación.",
+          message ?? "No se pudo crear la publicación.",
         );
       }
 
+      // Cerrar y actualizar el feed.
       onClose();
-
       window.location.reload();
     } catch (err) {
-      console.error(
-        "Error creando publicación:",
-        err,
-      );
+      console.error("Error creando publicación:", err);
 
       setError(
         err instanceof Error
@@ -384,10 +330,21 @@ export default function CreatePostModal({
   }
 
   return (
-    <div className="fixed inset-0 z-90 bg-black/50">
+    <div
+      className="fixed inset-0 z-[90] bg-black/50"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (
+          event.target === event.currentTarget &&
+          !loading
+        ) {
+          onClose();
+        }
+      }}
+    >
       <div className="flex h-full w-full items-center justify-center p-2 sm:p-4">
         <div className="flex h-[96vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-          {/* Header */}
+          {/* Encabezado */}
           <header className="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-4 sm:px-7">
             <div>
               <h2 className="text-xl font-semibold text-gray-900">
@@ -410,14 +367,45 @@ export default function CreatePostModal({
             </button>
           </header>
 
-          {/* Contenido */}
           <form
             onSubmit={handleSubmit}
             className="flex min-h-0 flex-1 flex-col"
           >
-            <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2 sm:px-8">
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2 sm:px-8">
+              {/* Identidad de publicación */}
+              <div className="mt-4 flex items-center gap-3 rounded-xl border border-gray-100 p-3">
+                {isBusinessMode ? (
+                  businessImage ? (
+                    <img
+                      src={businessImage}
+                      alt={businessName || "Negocio"}
+                      className="h-11 w-11 rounded-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-11 w-11 items-center justify-center rounded-full bg-orange-50 text-[#f15a24]">
+                      <Store size={21} />
+                    </div>
+                  )
+                ) : (
+                  <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gray-100 text-gray-600">
+                    <User size={21} />
+                  </div>
+                )}
 
-              {/* Tipo */}
+                <div className="min-w-0">
+                  <p className="text-xs text-gray-500">
+                    Publicando como
+                  </p>
+
+                  <p className="truncate text-sm font-semibold text-gray-900">
+                    {isBusinessMode
+                      ? businessName || "Mi negocio"
+                      : "Tu perfil personal"}
+                  </p>
+                </div>
+              </div>
+
+              {/* Tipo de publicación */}
               <div className="mt-7">
                 <p className="mb-3 text-sm font-semibold text-gray-900">
                   ¿Qué quieres crear?
@@ -426,9 +414,7 @@ export default function CreatePostModal({
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
-                    onClick={() =>
-                      handleTypeChange("post")
-                    }
+                    onClick={() => handleTypeChange("post")}
                     disabled={loading}
                     className={`rounded-xl border px-4 py-4 text-left transition ${
                       type === "post"
@@ -453,9 +439,7 @@ export default function CreatePostModal({
 
                   <button
                     type="button"
-                    onClick={() =>
-                      handleTypeChange("promotion")
-                    }
+                    onClick={() => handleTypeChange("promotion")}
                     disabled={loading}
                     className={`rounded-xl border px-4 py-4 text-left transition ${
                       type === "promotion"
@@ -480,7 +464,7 @@ export default function CreatePostModal({
                 </div>
               </div>
 
-              {/* Texto */}
+              {/* Descripción */}
               <div className="mt-7">
                 <label
                   htmlFor="post-content"
@@ -490,23 +474,23 @@ export default function CreatePostModal({
                 </label>
 
                 <textarea
-                    ref={textareaRef}
-                    id="post-content"
-                    autoFocus={!initialImagePicker}
-                    value={content}
-                    onChange={handleContentChange}
-                    disabled={loading}
-                    placeholder={
-                        type === "promotion"
-                        ? "Describe tu promoción..."
-                        : "¿Qué quieres compartir?"
-                    }
-                    rows={1}
-                    className="w-full resize-none overflow-hidden rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-[16px] leading-6 text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#f15a24] focus:bg-white"
-                    />
+                  ref={textareaRef}
+                  id="post-content"
+                  autoFocus={!initialImagePicker}
+                  value={content}
+                  onChange={handleContentChange}
+                  disabled={loading}
+                  placeholder={
+                    type === "promotion"
+                      ? "Describe tu promoción..."
+                      : "¿Qué quieres compartir?"
+                  }
+                  rows={1}
+                  className="w-full resize-none overflow-hidden rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-[16px] leading-6 text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#f15a24] focus:bg-white"
+                />
               </div>
 
-              {/* Fecha promoción */}
+              {/* Fecha límite */}
               {type === "promotion" && (
                 <div className="mt-6 rounded-xl border border-orange-200 bg-orange-50 p-4">
                   <label
@@ -517,13 +501,12 @@ export default function CreatePostModal({
                       size={18}
                       className="text-[#f15a24]"
                     />
-
                     Fecha límite de la promoción
                   </label>
 
                   <p className="mt-1 text-xs text-gray-500">
-                    La promoción dejará de ser visible
-                    después de esta fecha.
+                    La promoción dejará de ser visible después
+                    de esta fecha.
                   </p>
 
                   <input
@@ -531,16 +514,11 @@ export default function CreatePostModal({
                     type="date"
                     value={promotionEndsAt}
                     onChange={(event) =>
-                      setPromotionEndsAt(
-                        event.target.value,
-                      )
+                      setPromotionEndsAt(event.target.value)
                     }
                     disabled={loading}
-                    min={
-                      new Date()
-                        .toISOString()
-                        .split("T")[0]
-                    }
+                    min={new Date()
+                      .toLocaleDateString("en-CA")}
                     className="mt-3 w-full rounded-lg border border-gray-200 bg-white px-3 py-3 text-sm text-gray-900 outline-none focus:border-[#f15a24]"
                   />
                 </div>
@@ -548,80 +526,66 @@ export default function CreatePostModal({
 
               {/* Imágenes */}
               <div className="mt-7">
-                <div className="mb-3 flex items-center justify-between">
+                <div className="mb-3 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-sm font-semibold text-gray-900">
                       Imágenes
                     </p>
 
                     <p className="mt-1 text-xs text-gray-500">
-                      Puedes agregar todas las imágenes
-                      que necesites.
+                      Puedes agregar todas las imágenes que necesites.
                     </p>
                   </div>
 
                   <button
                     type="button"
-                    onClick={() =>
-                      fileInputRef.current?.click()
-                    }
+                    onClick={() => fileInputRef.current?.click()}
                     disabled={loading}
-                    className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+                    className="flex shrink-0 items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
                   >
                     <ImageIcon
                       size={18}
                       className="text-[#f15a24]"
                     />
-
                     Agregar
                   </button>
                 </div>
 
                 {images.length > 0 ? (
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    {images.map(
-                      (image, index) => (
-                        <div
-                          key={`${image.file.name}-${index}`}
-                          className="relative overflow-hidden rounded-xl border border-gray-200 bg-gray-50"
-                        >
-                          <div className="flex min-h-[220px] items-center justify-center">
-                            <img
-                              src={image.preview}
-                              alt={`Imagen ${
-                                index + 1
-                              }`}
-                              className="max-h-[500px] w-full object-contain"
-                            />
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              removeImage(index)
-                            }
-                            disabled={loading}
-                            className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white transition hover:bg-black/80 disabled:opacity-50"
-                            aria-label={`Eliminar imagen ${
-                              index + 1
-                            }`}
-                          >
-                            <X size={17} />
-                          </button>
-
-                          <div className="absolute bottom-3 left-3 rounded-full bg-black/60 px-2.5 py-1 text-xs text-white">
-                            Imagen {index + 1}
-                          </div>
+                    {images.map((image, index) => (
+                      <div
+                        key={`${image.file.name}-${index}`}
+                        className="relative overflow-hidden rounded-xl border border-gray-200 bg-gray-50"
+                      >
+                        <div className="flex min-h-[220px] items-center justify-center">
+                          <img
+                            src={image.preview}
+                            alt={`Imagen ${index + 1}`}
+                            className="max-h-[500px] w-full object-contain"
+                          />
                         </div>
-                      ),
-                    )}
+
+                        <button
+                          type="button"
+                          onClick={() => removeImage(index)}
+                          disabled={loading}
+                          className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white transition hover:bg-black/80 disabled:opacity-50"
+                          aria-label={`Eliminar imagen ${index + 1}`}
+                        >
+                          <X size={17} />
+                        </button>
+
+                        <div className="absolute bottom-3 left-3 rounded-full bg-black/60 px-2.5 py-1 text-xs text-white">
+                          Imagen {index + 1}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 ) : (
                   <button
                     type="button"
-                    onClick={() =>
-                      fileInputRef.current?.click()
-                    }
+                    onClick={() => fileInputRef.current?.click()}
                     disabled={loading}
                     className="flex min-h-[180px] w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-200 text-gray-400 transition hover:border-orange-300 hover:bg-orange-50/30 hover:text-[#f15a24] disabled:opacity-50"
                   >
@@ -647,7 +611,7 @@ export default function CreatePostModal({
                 />
               </div>
 
-              {/* Error */}
+              {/* Errores */}
               {error && (
                 <div className="mt-6 rounded-xl bg-red-50 px-4 py-3">
                   <p className="text-sm text-red-600">
@@ -657,7 +621,7 @@ export default function CreatePostModal({
               )}
             </div>
 
-            {/* Footer */}
+            {/* Pie del modal */}
             <footer className="shrink-0 border-t border-gray-100 bg-white px-5 py-4 sm:px-8">
               <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-gray-400">
@@ -670,8 +634,7 @@ export default function CreatePostModal({
                   type="submit"
                   disabled={
                     loading ||
-                    (!content.trim() &&
-                      images.length === 0)
+                    (!content.trim() && images.length === 0)
                   }
                   className="flex items-center justify-center gap-2 rounded-xl bg-[#f15a24] px-7 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -681,13 +644,11 @@ export default function CreatePostModal({
                         size={18}
                         className="animate-spin"
                       />
-
                       Publicando...
                     </>
                   ) : (
                     <>
                       <Send size={18} />
-
                       {type === "promotion"
                         ? "Publicar promoción"
                         : "Publicar"}
