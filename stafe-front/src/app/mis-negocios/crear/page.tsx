@@ -1426,7 +1426,7 @@ export default function CrearNegocioPage() {
             </div>
           )}
 
-          <div className="flex flex-col-reverse gap-3 pb-8 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-3 pb-20 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={() => router.push("/mis-negocios")}
