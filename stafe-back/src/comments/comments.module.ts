@@ -1,3 +1,4 @@
+
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
@@ -8,6 +9,8 @@ import { CommentsService } from './comments.service';
 import { UsersModule } from '../user/user.module';
 import { PostsModule } from '../posts/posts.module';
 import { ClerkModule } from '../clerk/clerk.module';
+import { VisitorModule } from '../visitor/visitor.module';
+import { NotificationsModule } from 'src/notifications/notifications.module';
 
 @Module({
   imports: [
@@ -21,6 +24,8 @@ import { ClerkModule } from '../clerk/clerk.module';
     UsersModule,
     PostsModule,
     ClerkModule,
+    VisitorModule,
+    NotificationsModule,
   ],
 
   controllers: [CommentsController],

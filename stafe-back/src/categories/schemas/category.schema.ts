@@ -8,6 +8,16 @@ export type CategoryFieldType =
   | 'select'
   | 'date';
 
+
+export type BusinessModuleType =
+  | 'CATALOG'
+  | 'MENU'
+  | 'SERVICES'
+  | 'ROOMS'
+  | 'EXPERIENCES'
+  | 'PROMOTIONS';
+
+
 @Schema({ _id: false })
 export class CategoryField {
   @Prop({ required: true })
@@ -53,6 +63,22 @@ export class Category {
   // Ej: 'Platos', 'Habitaciones', 'Servicios'
   @Prop({ default: 'Productos' })
   itemLabel: string;
+
+  
+  @Prop({
+    type: [String],
+    enum: [
+      'CATALOG',
+      'MENU',
+      'SERVICES',
+      'ROOMS',
+      'EXPERIENCES',
+      'PROMOTIONS',
+    ],
+    default: ['CATALOG', 'PROMOTIONS'],
+  })
+  modules: BusinessModuleType[];
+
 
   // Campos dinámicos que aplican al PERFIL del negocio en esta categoría
   @Prop({ type: [CategoryFieldSchema], default: [] })

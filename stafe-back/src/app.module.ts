@@ -13,7 +13,13 @@ import { PostsModule } from './posts/posts.module';
 import { LikesModule } from './likes/likes.module';
 import { CommentsModule } from './comments/comments.module';
 import { AdminModule } from './admin/admin.module';
+import { VisitorModule } from './visitor/visitor.module';
 import process from 'process';
+import { FeedModule } from './feed/feed.module';
+import { SavedPostsModule } from './saved-posts/saved-posts.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { OfferingsModule } from './offerings/offerings.module';
+import { SearchModule } from './search/search.module';
 
 @Module({
   imports: [
@@ -34,6 +40,13 @@ import process from 'process';
     LikesModule,
     CommentsModule,
     AdminModule,
+    VisitorModule,
+    FeedModule,
+    SavedPostsModule,
+    NotificationsModule,
+    OfferingsModule,
+    SearchModule,
+
   ],
 })
 export class AppModule {}

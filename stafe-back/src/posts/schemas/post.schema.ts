@@ -2,13 +2,14 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
 
 export type PostAuthorModel = 'User' | 'Business';
+
 export type PostType = 'post' | 'promotion' | 'event';
 
 @Schema({
   timestamps: true,
 })
 export class Post {
-  // Quién publica: un usuario normal o un negocio
+  // Quién publica
   @Prop({
     required: true,
     enum: ['User', 'Business'],
@@ -22,13 +23,14 @@ export class Post {
   })
   author: Types.ObjectId;
 
-  // Si el post pertenece a un negocio (para mostrarlo también en su perfil)
+  // Negocio asociado
   @Prop({
     type: Types.ObjectId,
     ref: 'Business',
   })
   business?: Types.ObjectId;
 
+  // Tipo de publicación
   @Prop({
     required: true,
     enum: ['post', 'promotion', 'event'],
@@ -36,24 +38,56 @@ export class Post {
   })
   type: PostType;
 
-  @Prop({ required: true })
+  // Contenido
+ @Prop({ required: false, default: '' })
   content: string;
 
-  @Prop({ type: [String], default: [] })
+  // Imágenes
+  @Prop({
+    type: [String],
+    default: [],
+  })
   images: string[];
 
-  @Prop({ default: 0 })
+  // Solo aplica a promociones
+  @Prop({
+    type: Date,
+    required: false,
+  })
+  promotionEndsAt?: Date;
+
+  @Prop({
+    default: 0,
+  })
   likesCount: number;
 
-  @Prop({ default: 0 })
+  @Prop({
+    default: 0,
+  })
   commentsCount: number;
 
-  @Prop({ default: true })
+  @Prop({
+    default: true,
+  })
   active: boolean;
 }
 
-export const PostSchema = SchemaFactory.createForClass(Post);
+export const PostSchema =
+  SchemaFactory.createForClass(Post);
 
-// Índice clave para paginar el feed ordenado por fecha de forma eficiente
-PostSchema.index({ createdAt: -1 });
-PostSchema.index({ business: 1, createdAt: -1 });
+// Feed
+PostSchema.index({
+  createdAt: -1,
+});
+
+// Posts de un negocio
+PostSchema.index({
+  business: 1,
+  createdAt: -1,
+});
+
+// Promociones por fecha
+PostSchema.index({
+  type: 1,
+  promotionEndsAt: 1,
+});

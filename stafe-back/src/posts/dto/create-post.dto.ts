@@ -1,10 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
   IsArray,
+  IsDateString,
   IsEnum,
   IsMongoId,
   IsOptional,
   IsString,
+  ValidateIf,
 } from 'class-validator';
 
 export class CreatePostDto {
@@ -35,10 +37,20 @@ export class CreatePostDto {
   @ApiProperty({
     example: '665abc123',
     description:
-      'Si el post lo publica un negocio, el id del negocio (debe pertenecer al usuario autenticado)',
+      'Si el post lo publica un negocio, el id del negocio debe pertenecer al usuario autenticado.',
     required: false,
   })
   @IsOptional()
   @IsMongoId()
   business?: string;
+
+  @ApiProperty({
+    example: '2026-10-30T23:59:59.000Z',
+    description:
+      'Fecha límite de la promoción. Obligatoria únicamente cuando type = promotion.',
+    required: false,
+  })
+  @ValidateIf((dto) => dto.type === 'promotion')
+  @IsDateString()
+  promotionEndsAt?: string;
 }

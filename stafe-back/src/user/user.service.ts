@@ -8,10 +8,12 @@ import {
   Injectable,
   InternalServerErrorException,
   NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
-import { randomUUID } from 'crypto';
 
+import { randomUUID } from 'crypto';
 import { ClerkService } from '../clerk/clerk.service';
+import { ImagesService } from '../images/images.service';
 
 @Injectable()
 export class UsersService {
@@ -21,7 +23,44 @@ export class UsersService {
     private readonly userModel: Model<User>,
 
     private readonly clerkService: ClerkService,
+
+    private readonly imagesService: ImagesService,
   ) {}
+
+  private generateUsernameBase(
+    name?: string,
+  ): string {
+    const base = (name || 'usuario')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+
+    return base || 'usuario';
+  }
+
+  private async generateUniqueUsername(
+    name?: string,
+  ): Promise<string> {
+    const base =
+      this.generateUsernameBase(name);
+
+    let username = base;
+    let counter = 2;
+
+    while (
+      await this.userModel.exists({
+        username,
+      })
+    ) {
+      username = `${base}-${counter}`;
+      counter++;
+    }
+
+    return username;
+  }
 
   async createAdminUser(data: {
     name: string;
@@ -71,9 +110,15 @@ export class UsersService {
     }
 
     try {
+      const username =
+        await this.generateUniqueUsername(
+          data.name,
+        );
+
       const mongoUser =
         await this.userModel.create({
           clerkId: clerkUser.id,
+          username,
           name: data.name,
           email: data.email,
           phone: data.phone,
@@ -88,13 +133,13 @@ export class UsersService {
       );
 
       /*
-      * Importante:
-      * Clerk ya creó el usuario pero MongoDB falló.
-      *
-      * No dejamos que el error pase silenciosamente.
-      * Más adelante podemos implementar compensación
-      * eliminando el usuario de Clerk.
-      */
+       * Importante:
+       * Clerk ya creó el usuario pero MongoDB falló.
+       *
+       * No dejamos que el error pase silenciosamente.
+       * Más adelante podemos implementar compensación
+       * eliminando el usuario de Clerk.
+       */
 
       throw new InternalServerErrorException(
         'El usuario fue creado en Clerk, pero no fue posible crear su perfil.',
@@ -106,7 +151,6 @@ export class UsersService {
     return this.userModel.create(data);
   }
 
-
   findByClerkId(clerkId: string) {
     return this.userModel.findOne({
       clerkId,
@@ -114,21 +158,171 @@ export class UsersService {
   }
 
 
+  async findPublicProfile(username: string) {
+    const user = await this.userModel
+      .findOne({
+        username: username.toLowerCase().trim(),
+      })
+      .select(
+        '_id username name email phone role isVerified avatar coverImage createdAt',
+      )
+      .populate('avatar')
+      .populate('coverImage');
+
+    if (!user) {
+      throw new NotFoundException(
+        'Usuario no encontrado.',
+      );
+    }
+
+    return user;
+  }
+
+  async updateAvatar(
+    clerkId: string,
+    file: Express.Multer.File,
+  ) {
+    if (!file) {
+      throw new BadRequestException(
+        'Debe seleccionar una imagen.',
+      );
+    }
+
+    const user =
+      await this.userModel.findOne({
+        clerkId,
+      });
+
+    if (!user) {
+      throw new NotFoundException(
+        'Usuario no encontrado.',
+      );
+    }
+
+    const oldAvatarId = user.avatar;
+
+    const image =
+      await this.imagesService.uploadForUser(
+        file,
+        'users/avatars',
+        user._id,
+      );
+
+    try {
+      user.avatar = image._id;
+
+      await user.save();
+    } catch (error) {
+      await this.imagesService.remove(
+        image._id.toString(),
+      );
+
+      throw error;
+    }
+
+    if (oldAvatarId) {
+      await this.imagesService.removeForOwner(
+        oldAvatarId.toString(),
+        user._id,
+      );
+    }
+
+    return this.userModel
+      .findById(user._id)
+      .populate('avatar')
+      .populate('coverImage');
+  }
+
+  async updateCoverImage(
+    clerkId: string,
+    file: Express.Multer.File,
+  ) {
+    if (!file) {
+      throw new BadRequestException(
+        'Debe seleccionar una imagen.',
+      );
+    }
+
+    const user =
+      await this.userModel.findOne({
+        clerkId,
+      });
+
+    if (!user) {
+      throw new NotFoundException(
+        'Usuario no encontrado.',
+      );
+    }
+
+    const oldCoverImageId =
+      user.coverImage;
+
+    const image =
+      await this.imagesService.uploadForUser(
+        file,
+        'users/covers',
+        user._id,
+      );
+
+    try {
+      user.coverImage = image._id;
+
+      await user.save();
+    } catch (error) {
+      await this.imagesService.remove(
+        image._id.toString(),
+      );
+
+      throw error;
+    }
+
+    if (oldCoverImageId) {
+      await this.imagesService.removeForOwner(
+        oldCoverImageId.toString(),
+        user._id,
+      );
+    }
+
+    return this.userModel
+      .findById(user._id)
+      .populate('avatar')
+      .populate('coverImage');
+  }
+
   findById(id: string) {
     return this.userModel.findById(id);
   }
 
-
   findAll() {
     return this.userModel.find();
   }
+  
+  async updateVerification(
+    id: string,
+    isVerified: boolean,
+  ) {
+    const user =
+      await this.userModel.findByIdAndUpdate(
+        id,
+        { isVerified },
+        {
+          new: true,
+        },
+      );
 
+    if (!user) {
+      throw new NotFoundException(
+        'Usuario no encontrado.',
+      );
+    }
+
+    return user;
+  }
 
   update(
     id: string,
     data: Partial<User>,
   ) {
-
     return this.userModel.findByIdAndUpdate(
       id,
       data,
@@ -136,12 +330,11 @@ export class UsersService {
         new: true,
       },
     );
-
   }
 
-
   async delete(id: string) {
-    const user = await this.userModel.findById(id);
+    const user =
+      await this.userModel.findById(id);
 
     if (!user) {
       throw new NotFoundException(
@@ -169,7 +362,8 @@ export class UsersService {
     await this.userModel.findByIdAndDelete(id);
 
     return {
-      message: 'Usuario eliminado correctamente.',
+      message:
+        'Usuario eliminado correctamente.',
     };
   }
 
@@ -179,24 +373,48 @@ export class UsersService {
     name?: string;
     phone?: string;
   }) {
-    const existingUser = await this.userModel.findOne({
-      clerkId: data.clerkId,
-    });
+    const existingUser =
+      await this.userModel.findOne({
+        clerkId: data.clerkId,
+      });
 
     if (existingUser) {
       let changed = false;
 
-      if (!existingUser.name && data.name) {
+      /*
+       * Si el usuario ya existe pero todavía
+       * no tiene username, se genera automáticamente.
+       */
+      if (!existingUser.username) {
+        existingUser.username =
+          await this.generateUniqueUsername(
+            existingUser.name ||
+              data.name,
+          );
+
+        changed = true;
+      }
+
+      if (
+        !existingUser.name &&
+        data.name
+      ) {
         existingUser.name = data.name;
         changed = true;
       }
 
-      if (!existingUser.email && data.email) {
+      if (
+        !existingUser.email &&
+        data.email
+      ) {
         existingUser.email = data.email;
         changed = true;
       }
 
-      if (!existingUser.phone && data.phone) {
+      if (
+        !existingUser.phone &&
+        data.phone
+      ) {
         existingUser.phone = data.phone;
         changed = true;
       }
@@ -205,28 +423,49 @@ export class UsersService {
         await existingUser.save();
       }
 
-      return existingUser;
+      return this.userModel
+        .findById(existingUser._id)
+        .populate('avatar')
+        .populate('coverImage');
     }
 
-    return this.userModel.create({
-      clerkId: data.clerkId,
-      name: data.name,
-      email: data.email,
-      phone: data.phone,
-    });
+    /*
+     * Usuario nuevo:
+     * generamos su username antes de crearlo.
+     */
+    const username =
+      await this.generateUniqueUsername(
+        data.name,
+      );
+
+    const newUser =
+      await this.userModel.create({
+        clerkId: data.clerkId,
+        username,
+        name: data.name,
+        email: data.email,
+        phone: data.phone,
+      });
+
+    return this.userModel
+      .findById(newUser._id)
+      .populate('avatar')
+      .populate('coverImage');
   }
 
   async syncFromClerk(data: any) {
     const email =
       data.email_addresses?.find(
         (email: any) =>
-          email.id === data.primary_email_address_id,
+          email.id ===
+          data.primary_email_address_id,
       )?.email_address;
 
     const phone =
       data.phone_numbers?.find(
         (phone: any) =>
-          phone.id === data.primary_phone_number_id,
+          phone.id ===
+          data.primary_phone_number_id,
       )?.phone_number;
 
     const name = [
@@ -236,30 +475,51 @@ export class UsersService {
       .filter(Boolean)
       .join(' ');
 
+    /*
+     * Primero buscamos al usuario para evitar
+     * generar un username nuevo cada vez que
+     * Clerk sincroniza sus datos.
+     */
+    const existingUser =
+      await this.userModel.findOne({
+        clerkId: data.id,
+      });
+
+    const username =
+      existingUser?.username ||
+      await this.generateUniqueUsername(
+        name,
+      );
+
     return this.userModel.findOneAndUpdate(
       {
         clerkId: data.id,
       },
       {
         clerkId: data.id,
+        username,
         name: name || undefined,
         email: email || undefined,
         phone: phone || undefined,
       },
       {
-        new: true,
+        returnDocument: 'after',
         upsert: true,
       },
     );
   }
 
-  async deleteByClerkId(clerkId: string) {
+  async deleteByClerkId(
+    clerkId: string,
+  ) {
     return this.userModel.findOneAndDelete({
       clerkId,
     });
   }
 
-  async testInvitation(email: string) {
+  async testInvitation(
+    email: string,
+  ) {
     try {
       const invitation =
         await this.clerkService.createInvitation(
@@ -268,7 +528,8 @@ export class UsersService {
 
       return {
         success: true,
-        message: 'Invitación enviada correctamente.',
+        message:
+          'Invitación enviada correctamente.',
         invitationId: invitation.id,
         email: invitation.emailAddress,
       };
@@ -282,3 +543,4 @@ export class UsersService {
     }
   }
 }
+

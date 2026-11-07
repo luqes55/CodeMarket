@@ -9,6 +9,7 @@ async function bootstrap() {
     rawBody: true,
   });
 
+
   app.setGlobalPrefix('api');
   app.enableCors();
 

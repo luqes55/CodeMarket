@@ -6,8 +6,13 @@ import {
   Param,
   Post,
   Put,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
@@ -18,6 +23,7 @@ import { ClerkGuard } from '../clerk/clerk.guard';
 import { CurrentUser } from '../clerk/current-user.decorator';
 import { AdminGuard } from '../clerk/admin.guard';
 import { UsersService } from './user.service';
+import { UpdateVerificationDto } from './dto/update-verification.dto';
 
 @ApiBearerAuth()
 @Controller('users')
@@ -56,6 +62,45 @@ export class UsersController {
     });
   }
 
+  @Get('public/:username') 
+  async publicProfile( @Param('username') username: string, ) {
+     return this.usersService.findPublicProfile( username, );
+     }
+
+  @Post('me/avatar')
+  @UseGuards(ClerkGuard)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+    }),
+  )
+  async updateAvatar(
+    @CurrentUser() user: any,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.usersService.updateAvatar(
+      user.id,
+      file,
+    );
+  }
+
+  @Post('me/cover')
+  @UseGuards(ClerkGuard)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+    }),
+  )
+  async updateCover(
+    @CurrentUser() user: any,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.usersService.updateCoverImage(
+      user.id,
+      file,
+    );
+  }
+
   @Put('me')
   @UseGuards(ClerkGuard)
   async updateMe(
@@ -87,6 +132,18 @@ export class UsersController {
     @Body() data: CreateUserDto,
   ) {
     return this.usersService.createAdminUser(data);
+  }
+
+  @Put(':id/verification')
+  @UseGuards(ClerkGuard, AdminGuard)
+  async updateVerification(
+    @Param('id') id: string,
+    @Body() data: UpdateVerificationDto,
+  ) {
+    return this.usersService.updateVerification(
+      id,
+      data.isVerified,
+    );
   }
 
   @Put(':id')

@@ -1,3 +1,4 @@
+
 import {
   IsEmail,
   IsIn,
@@ -19,8 +20,7 @@ export class CreateUserDto {
   phone?: string;
 
   @IsIn([
-    'CUSTOMER',
-    'BUSINESS_OWNER',
+    'Cliente',
     'ADMIN',
   ])
   role: string;

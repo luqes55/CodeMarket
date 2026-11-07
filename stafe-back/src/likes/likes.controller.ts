@@ -1,31 +1,72 @@
-import { Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+
+import {
+  Controller,
+  Get,
+  Headers,
+  Param,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+
+import {
+  ApiBearerAuth,
+  ApiTags,
+} from '@nestjs/swagger';
 
 import { LikesService } from './likes.service';
-import { ClerkGuard } from '../clerk/clerk.guard';
-import { CurrentUser } from '../clerk/current-user.decorator';
+
+import { OptionalClerkGuard } from '../clerk/optional-clerk.guard';
 
 @ApiTags('Likes')
 @Controller('posts/:postId/likes')
 export class LikesController {
-  constructor(private readonly likesService: LikesService) {}
+  constructor(
+    private readonly likesService: LikesService,
+  ) {}
 
   @Get()
-  findByPost(@Param('postId') postId: string) {
-    return this.likesService.findByPost(postId);
+  findByPost(
+    @Param('postId') postId: string,
+  ) {
+    return this.likesService.findByPost(
+      postId,
+    );
   }
 
   @ApiBearerAuth()
   @Get('me')
-  @UseGuards(ClerkGuard)
-  hasLiked(@Param('postId') postId: string, @CurrentUser() user: any) {
-    return this.likesService.hasLiked(postId, user.sub);
+  @UseGuards(OptionalClerkGuard)
+  hasLiked(
+    @Param('postId') postId: string,
+    @Req() request: any,
+    @Headers('x-visitor-id') visitorId?: string,
+  ) {
+    const clerkId =
+      request.user?.sub;
+
+    return this.likesService.hasLiked(
+      postId,
+      clerkId,
+      visitorId,
+    );
   }
 
   @ApiBearerAuth()
   @Post()
-  @UseGuards(ClerkGuard)
-  toggle(@Param('postId') postId: string, @CurrentUser() user: any) {
-    return this.likesService.toggle(postId, user.sub);
+  @UseGuards(OptionalClerkGuard)
+  toggle(
+    @Param('postId') postId: string,
+    @Req() request: any,
+    @Headers('x-visitor-id') visitorId?: string,
+  ) {
+    const clerkId =
+      request.user?.sub;
+
+    return this.likesService.toggle(
+      postId,
+      clerkId,
+      visitorId,
+    );
   }
 }

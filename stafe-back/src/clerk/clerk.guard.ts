@@ -28,10 +28,13 @@ export class ClerkGuard implements CanActivate {
       );
     }
 
-    const token =
-      authHeader.replace('Bearer ', '');
+    const token = authHeader.replace(
+      'Bearer ',
+      '',
+    );
 
     try {
+
       const payload =
         await this.clerkService.verifyToken(token);
 
@@ -40,17 +43,18 @@ export class ClerkGuard implements CanActivate {
           payload.sub,
         );
 
-      request.user = clerkUser;
+      request.user = {
+        ...clerkUser,
+        sub: payload.sub,
+      };
 
       return true;
     } catch (error) {
-      console.error(
-        'CLERK VERIFY ERROR:',
-        error,
-      );
 
       throw new UnauthorizedException(
-        'Invalid token',
+        error instanceof Error
+          ? error.message
+          : 'Invalid token',
       );
     }
   }

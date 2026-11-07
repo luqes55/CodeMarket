@@ -31,6 +31,7 @@ export default function Navbar() {
 
   const menuRef = useRef<HTMLDivElement>(null);
 
+  // Cargar los datos del usuario autenticado.
   useEffect(() => {
     if (!isLoaded || !isSignedIn) {
       setUser(null);
@@ -68,6 +69,7 @@ export default function Navbar() {
     };
   }, [isLoaded, isSignedIn, getToken]);
 
+  // Consultar el número de notificaciones no leídas.
   useEffect(() => {
     if (!isLoaded || !isSignedIn) {
       setUnreadCount(0);
@@ -100,32 +102,33 @@ export default function Navbar() {
 
     void loadUnreadCount();
 
-    const interval = setInterval(() => {
+    const interval = window.setInterval(() => {
       void loadUnreadCount();
     }, 30000);
 
     return () => {
       cancelled = true;
-      clearInterval(interval);
+      window.clearInterval(interval);
     };
   }, [isLoaded, isSignedIn, getToken]);
 
+  // Cerrar el menú de escritorio al hacer clic fuera de él.
   useEffect(() => {
+    if (!menuOpen) return;
+
     function handleClickOutside(event: MouseEvent) {
+      const target = event.target;
+
       if (
+        target instanceof Node &&
         menuRef.current &&
-        !menuRef.current.contains(event.target as Node)
+        !menuRef.current.contains(target)
       ) {
         setMenuOpen(false);
       }
     }
 
-    if (menuOpen) {
-      document.addEventListener(
-        "mousedown",
-        handleClickOutside,
-      );
-    }
+    document.addEventListener("mousedown", handleClickOutside);
 
     return () => {
       document.removeEventListener(
@@ -148,13 +151,18 @@ export default function Navbar() {
     setMobileOpen(false);
   }
 
+  const userName = user?.name || "Mi cuenta";
+  const userEmail = user?.email || "";
+  const userImage = user?.avatar?.url || null;
+
   return (
     <header className="sticky top-0 z-40 border-b border-gray-200 bg-white">
       <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-4 sm:px-6">
+        {/* Logo */}
         <Link
           href="/"
           onClick={closeMobileMenu}
-          className="flex items-center"
+          className="flex shrink-0 items-center"
         >
           <span className="text-xl font-bold tracking-tight text-neutral-900">
             Santa{" "}
@@ -166,8 +174,6 @@ export default function Navbar() {
         <div className="hidden items-center gap-2 md:flex">
           {!isLoaded ? null : (
             <>
-              {isSignedIn && <PostingModeSwitcher />}
-
               <Link
                 href="/buscar"
                 className="flex size-10 items-center justify-center rounded-lg text-neutral-600 transition hover:bg-neutral-100 hover:text-neutral-900"
@@ -207,6 +213,7 @@ export default function Navbar() {
                 </Link>
               ) : (
                 <div ref={menuRef} className="relative">
+                  {/* Botón principal del perfil */}
                   <button
                     type="button"
                     onClick={() =>
@@ -215,11 +222,12 @@ export default function Navbar() {
                     className="flex items-center gap-2 rounded-lg px-2 py-1.5 transition hover:bg-neutral-100"
                     aria-expanded={menuOpen}
                     aria-haspopup="menu"
+                    aria-label="Abrir menú de usuario"
                   >
-                    {user?.avatar?.url ? (
+                    {userImage ? (
                       <img
-                        src={user.avatar.url}
-                        alt={user.name || "Mi perfil"}
+                        src={userImage}
+                        alt={userName}
                         className="size-9 rounded-full object-cover"
                       />
                     ) : (
@@ -233,11 +241,11 @@ export default function Navbar() {
 
                     <div className="hidden text-left lg:block">
                       <p className="max-w-[150px] truncate text-sm font-semibold text-neutral-900">
-                        {user?.name || "Mi cuenta"}
+                        {userName}
                       </p>
 
                       <p className="text-[11px] text-neutral-500">
-                        Mi perfil
+                        Mi cuenta
                       </p>
                     </div>
 
@@ -248,37 +256,23 @@ export default function Navbar() {
                     />
                   </button>
 
+                  {/* Menú de usuario */}
                   {menuOpen && (
                     <div
-                      className="absolute right-0 top-12 w-64 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-lg"
+                      className="absolute right-0 top-full z-50 mt-2 w-72 overflow-visible rounded-xl border border-neutral-200 bg-white shadow-lg"
                       role="menu"
                     >
-                      <div className="border-b border-neutral-100 px-4 py-3">
-                        <div className="flex items-center gap-3">
-                          {user?.avatar?.url ? (
-                            <img
-                              src={user.avatar.url}
-                              alt={user.name || "Mi perfil"}
-                              className="size-10 rounded-full object-cover"
-                            />
-                          ) : (
-                            <div className="flex size-10 items-center justify-center rounded-full bg-neutral-200 text-neutral-600">
-                              <User className="size-5" />
-                            </div>
-                          )}
-
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-neutral-900">
-                              {user?.name || "Mi cuenta"}
-                            </p>
-
-                            <p className="truncate text-xs text-neutral-500">
-                              {user?.email || ""}
-                            </p>
-                          </div>
-                        </div>
+                      {/* Selector integrado con el perfil */}
+                      <div className="border-b border-neutral-100 p-2">
+                        <PostingModeSwitcher
+                          embedded
+                          userName={userName}
+                          userEmail={userEmail}
+                          userImage={userImage}
+                        />
                       </div>
 
+                      {/* Opciones del perfil */}
                       <div className="p-1.5">
                         <Link
                           href="/perfil"
@@ -311,6 +305,7 @@ export default function Navbar() {
                         </Link>
                       </div>
 
+                      {/* Cerrar sesión */}
                       <div className="border-t border-neutral-100 p-1.5">
                         <button
                           type="button"
@@ -402,39 +397,20 @@ export default function Navbar() {
               </div>
             ) : (
               <div className="space-y-1">
-                {/* Selector de identidad para publicar */}
+                {/* Selector de identidad integrado con el perfil */}
                 <div className="mb-3 border-b border-neutral-100 pb-3">
-                  <PostingModeSwitcher />
-                </div>
-
-                <div className="mb-2 flex items-center gap-3 border-b border-neutral-100 px-2 pb-3">
-                  {user?.avatar?.url ? (
-                    <img
-                      src={user.avatar.url}
-                      alt={user.name || "Mi perfil"}
-                      className="size-10 rounded-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex size-10 items-center justify-center rounded-full bg-neutral-200 text-neutral-600">
-                      <User className="size-5" />
-                    </div>
-                  )}
-
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-neutral-900">
-                      {user?.name || "Mi cuenta"}
-                    </p>
-
-                    <p className="truncate text-xs text-neutral-500">
-                      {user?.email || ""}
-                    </p>
-                  </div>
+                  <PostingModeSwitcher
+                    embedded
+                    userName={userName}
+                    userEmail={userEmail}
+                    userImage={userImage}
+                  />
                 </div>
 
                 <Link
                   href="/perfil"
                   onClick={closeMobileMenu}
-                  className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100"
+                  className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-neutral-700 transition hover:bg-neutral-100"
                 >
                   <User className="size-4" />
                   Mi perfil
@@ -443,7 +419,7 @@ export default function Navbar() {
                 <Link
                   href="/mis-negocios"
                   onClick={closeMobileMenu}
-                  className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100"
+                  className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-neutral-700 transition hover:bg-neutral-100"
                 >
                   <Store className="size-4" />
                   Mis negocios
@@ -452,7 +428,7 @@ export default function Navbar() {
                 <Link
                   href="/configuracion"
                   onClick={closeMobileMenu}
-                  className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100"
+                  className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-neutral-700 transition hover:bg-neutral-100"
                 >
                   <Settings className="size-4" />
                   Configuración
@@ -463,7 +439,7 @@ export default function Navbar() {
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-red-600 hover:bg-red-50"
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-red-600 transition hover:bg-red-50"
                 >
                   <LogOut className="size-4" />
                   Cerrar sesión

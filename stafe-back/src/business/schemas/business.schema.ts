@@ -1,5 +1,50 @@
+
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Schema as MongooseSchema, Types } from 'mongoose';
+
+@Schema({ _id: false })
+export class BusinessTimeRange {
+  @Prop({ required: true })
+  open: string;
+
+  @Prop({ required: true })
+  close: string;
+}
+
+export const BusinessTimeRangeSchema =
+  SchemaFactory.createForClass(BusinessTimeRange);
+
+@Schema({ _id: false })
+export class BusinessDayHours {
+  @Prop({
+    required: true,
+    enum: [
+      'monday',
+      'tuesday',
+      'wednesday',
+      'thursday',
+      'friday',
+      'saturday',
+      'sunday',
+    ],
+  })
+  day: string;
+
+  @Prop({
+    type: Boolean,
+    default: false,
+  })
+  closed: boolean;
+
+  @Prop({
+    type: [BusinessTimeRangeSchema],
+    default: [],
+  })
+  intervals: BusinessTimeRange[];
+}
+
+export const BusinessDayHoursSchema =
+  SchemaFactory.createForClass(BusinessDayHours);
 
 @Schema({
   timestamps: true,
@@ -7,6 +52,7 @@ import { Schema as MongooseSchema, Types } from 'mongoose';
 export class Business {
   @Prop({
     required: true,
+    trim: true,
   })
   name: string;
 
@@ -19,8 +65,27 @@ export class Business {
   @Prop()
   address: string;
 
+  // Logo del negocio
   @Prop()
-  image: string;
+  logo: string;
+
+  // Imagen de portada del negocio
+  @Prop()
+  coverImage: string;
+
+  // Galería de imágenes del negocio
+  @Prop({
+    type: [String],
+    default: [],
+  })
+  images: string[];
+
+  // Horario de atención por día
+  @Prop({
+    type: [BusinessDayHoursSchema],
+    default: [],
+  })
+  businessHours: BusinessDayHours[];
 
   @Prop({
     type: Types.ObjectId,
@@ -41,8 +106,7 @@ export class Business {
   })
   active: boolean;
 
-  // Campos dinámicos definidos por category.businessFields
-  // Ej: { checkInTime: '15:00', hasParking: true }
+  // Campos dinámicos definidos por la categoría
   @Prop({
     type: MongooseSchema.Types.Mixed,
     default: {},

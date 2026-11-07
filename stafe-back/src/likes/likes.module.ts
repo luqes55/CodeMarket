@@ -8,6 +8,7 @@ import { LikesService } from './likes.service';
 import { UsersModule } from '../user/user.module';
 import { PostsModule } from '../posts/posts.module';
 import { ClerkModule } from '../clerk/clerk.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { ClerkModule } from '../clerk/clerk.module';
     UsersModule,
     PostsModule,
     ClerkModule,
+    NotificationsModule,
   ],
 
   controllers: [LikesController],

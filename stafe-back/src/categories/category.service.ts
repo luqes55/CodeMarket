@@ -1,3 +1,4 @@
+
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -24,14 +25,26 @@ export class CategoriesService {
   }
 
   findByName(name: string) {
-    return this.categoryModel.findOne({
-      name,
-    });
+    return this.categoryModel.findOne({ name });
   }
 
   update(id: string, data: any) {
     return this.categoryModel.findByIdAndUpdate(id, data, {
       new: true,
+      runValidators: true,
     });
+  }
+
+  upsertByName(name: string, data: Record<string, any>) {
+    return this.categoryModel.findOneAndUpdate(
+      { name },
+      { $set: data },
+      {
+        new: true,
+        upsert: true,
+        runValidators: true,
+        setDefaultsOnInsert: true,
+      },
+    );
   }
 }

@@ -1,10 +1,11 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@clerk/nextjs";
 import { Check, ChevronDown, Store, User } from "lucide-react";
+
 import { apiFetch } from "@/lib/api";
 
 const STORAGE_KEY = "vitrina_posting_context";
@@ -15,7 +16,7 @@ type PostingMode = "personal" | "business";
 type BusinessOption = {
   id: string;
   name: string;
-  image?: string;
+  image?: string | null;
 };
 
 type PostingContext = {
@@ -25,6 +26,13 @@ type PostingContext = {
   businessImage: string | null;
 };
 
+type PostingModeSwitcherProps = {
+  embedded?: boolean;
+  userName?: string;
+  userEmail?: string;
+  userImage?: string | null;
+};
+
 const DEFAULT_CONTEXT: PostingContext = {
   mode: "personal",
   businessId: null,
@@ -32,281 +40,405 @@ const DEFAULT_CONTEXT: PostingContext = {
   businessImage: null,
 };
 
+function getImage(value: any): string | null {
+  if (typeof value === "string") return value;
+  if (value && typeof value.url === "string") return value.url;
+  return null;
+}
+
 function normalizeBusinesses(response: any): BusinessOption[] {
-  const data = response?.data ?? response;
-  const candidates = Array.isArray(data)
-    ? data
-    : Array.isArray(data?.businesses)
-      ? data.businesses
-      : data?.business
-        ? [data.business]
-        : data && (data._id || data.id)
-          ? [data]
-          : [];
+  const payload = response?.data ?? response;
+
+  let candidates: any[] = [];
+
+  if (Array.isArray(payload)) {
+    candidates = payload;
+  } else if (Array.isArray(payload?.businesses)) {
+    candidates = payload.businesses;
+  } else if (Array.isArray(payload?.items)) {
+    candidates = payload.items;
+  } else if (payload?.business && typeof payload.business === "object") {
+    candidates = [payload.business];
+  } else if (payload?._id || payload?.id) {
+    candidates = [payload];
+  }
+
+  const seen = new Set<string>();
 
   return candidates
-    .filter((item: any) => item && (item._id || item.id))
-    .map((item: any) => ({
-      id: String(item._id ?? item.id),
-      name: item.name ?? "Mi negocio",
-      image:
-        item.logo?.url ??
-        item.logo ??
-        item.image?.url ??
-        item.image ??
-        item.coverImage?.url ??
-        item.coverImage ??
-        undefined,
-    }));
+    .map((business): BusinessOption | null => {
+      const id = String(business?._id ?? business?.id ?? "");
+      const name = String(business?.name ?? "").trim();
+
+      if (!id || !name || seen.has(id)) return null;
+
+      seen.add(id);
+
+      const image =
+        getImage(business?.logo) ??
+        getImage(business?.image) ??
+        getImage(business?.coverImage);
+
+      return { id, name, image };
+    })
+    .filter((business): business is BusinessOption => business !== null);
+}
+
+function normalizeContext(value: any): PostingContext {
+  if (value?.mode === "business" && value?.businessId) {
+    return {
+      mode: "business",
+      businessId: String(value.businessId),
+      businessName:
+        typeof value.businessName === "string" ? value.businessName : null,
+      businessImage:
+        typeof value.businessImage === "string" ? value.businessImage : null,
+    };
+  }
+
+  return DEFAULT_CONTEXT;
 }
 
 function saveContext(context: PostingContext) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(context));
-  window.dispatchEvent(
-    new CustomEvent(CHANGE_EVENT, { detail: context }),
-  );
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(context));
+    window.dispatchEvent(
+      new CustomEvent(CHANGE_EVENT, { detail: context }),
+    );
+  } catch (error) {
+    console.error("No se pudo guardar el contexto de publicación:", error);
+  }
 }
 
-export default function PostingModeSwitcher() {
+export default function PostingModeSwitcher({
+  embedded = false,
+  userName = "Mi cuenta",
+  userEmail = "",
+  userImage,
+}: PostingModeSwitcherProps) {
   const { isLoaded, isSignedIn, getToken } = useAuth();
 
   const [businesses, setBusinesses] = useState<BusinessOption[]>([]);
-  const [context, setContext] =
-    useState<PostingContext>(DEFAULT_CONTEXT);
-  const [loading, setLoading] = useState(false);
+  const [context, setContext] = useState<PostingContext>(DEFAULT_CONTEXT);
+  const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as PostingContext;
-        setContext({ ...DEFAULT_CONTEXT, ...parsed });
-      }
-    } catch {
-      localStorage.removeItem(STORAGE_KEY);
-    }
-
-    const handleModeChange = (event: Event) => {
-      const customEvent = event as CustomEvent<PostingContext>;
-      if (customEvent.detail) setContext(customEvent.detail);
-    };
-
-    window.addEventListener(CHANGE_EVENT, handleModeChange);
-    return () => window.removeEventListener(CHANGE_EVENT, handleModeChange);
+  const applyContext = useCallback((nextContext: PostingContext) => {
+    setContext(nextContext);
+    saveContext(nextContext);
   }, []);
 
+  // Carga el contexto guardado y escucha cambios hechos en otras partes de la app.
   useEffect(() => {
-    if (!isLoaded || !isSignedIn) {
-      setBusinesses([]);
-      return;
+    try {
+      const stored = window.localStorage.getItem(STORAGE_KEY);
+
+      if (stored) {
+        setContext(normalizeContext(JSON.parse(stored)));
+      }
+    } catch (error) {
+      console.error("No se pudo leer el contexto de publicación:", error);
+      setContext(DEFAULT_CONTEXT);
     }
 
+    const handleContextChange = (event: Event) => {
+      const customEvent = event as CustomEvent<PostingContext>;
+      setContext(normalizeContext(customEvent.detail));
+    };
+
+    window.addEventListener(CHANGE_EVENT, handleContextChange);
+
+    return () => {
+      window.removeEventListener(CHANGE_EVENT, handleContextChange);
+    };
+  }, []);
+
+  // Carga los negocios del usuario autenticado.
+  useEffect(() => {
     let cancelled = false;
 
     async function loadBusinesses() {
+      if (!isLoaded) return;
+
+      if (!isSignedIn) {
+        if (!cancelled) {
+          setBusinesses([]);
+          setContext(DEFAULT_CONTEXT);
+          setLoading(false);
+        }
+        return;
+      }
+
       setLoading(true);
+
       try {
         const token = await getToken();
-        if (!token) return;
+
+        if (!token) {
+          if (!cancelled) setBusinesses([]);
+          return;
+        }
 
         const response = await apiFetch<any>(
           token,
           "/businesses/my-business",
         );
 
-        if (cancelled) return;
-
-        const list = normalizeBusinesses(response);
-        setBusinesses(list);
-
-        // Si el negocio guardado ya no está disponible,
-        // regresamos al modo personal.
-        const selected = list.find(
-          (business) => business.id === context.businessId,
-        );
-
-        if (context.mode === "business" && !selected) {
-          const nextContext = {
-            ...DEFAULT_CONTEXT,
-            ...(list.length === 1
-              ? {
-                  businessId: list[0].id,
-                  businessName: list[0].name,
-                  businessImage: list[0].image ?? null,
-                }
-              : {}),
-          };
-
-          setContext(nextContext);
-          saveContext(nextContext);
-        } else if (selected) {
-          const nextContext = {
-            ...context,
-            businessName: selected.name,
-            businessImage: selected.image ?? null,
-          };
-          setContext(nextContext);
-          saveContext(nextContext);
+        if (!cancelled) {
+          setBusinesses(normalizeBusinesses(response));
         }
       } catch (error) {
-        console.error("Error obteniendo los negocios:", error);
+        console.error("Error obteniendo los negocios del usuario:", error);
+
+        if (!cancelled) {
+          setBusinesses([]);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
     }
 
-    loadBusinesses();
+    void loadBusinesses();
 
     return () => {
       cancelled = true;
     };
-    // La carga depende de la sesión; la selección se valida
-    // contra los negocios devueltos por el servidor.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoaded, isSignedIn, getToken]);
 
-  if (!isLoaded || !isSignedIn) return null;
+  // Valida el contexto cuando ya se conocen los negocios del usuario.
+  
+  useEffect(() => {
+    if (loading || !isLoaded || !isSignedIn) return;
+
+    if (businesses.length === 0) {
+      if (context.mode !== "personal") {
+        setContext(DEFAULT_CONTEXT);
+        saveContext(DEFAULT_CONTEXT);
+      }
+
+      setOpen(false);
+      return;
+    }
+
+    // Si está en modo personal, respetar siempre esa elección.
+    if (context.mode === "personal") {
+      return;
+    }
+
+    // Si está en modo negocio, verificar que siga existiendo.
+    const selectedBusiness = businesses.find(
+      (business) => business.id === context.businessId,
+    );
+
+    if (!selectedBusiness) {
+      setContext(DEFAULT_CONTEXT);
+      saveContext(DEFAULT_CONTEXT);
+      return;
+    }
+
+    // Actualizar el nombre o la imagen si cambiaron.
+    const refreshedContext: PostingContext = {
+      mode: "business",
+      businessId: selectedBusiness.id,
+      businessName: selectedBusiness.name,
+      businessImage: selectedBusiness.image ?? null,
+    };
+
+    if (
+      context.businessName !== refreshedContext.businessName ||
+      context.businessImage !== refreshedContext.businessImage
+    ) {
+      setContext(refreshedContext);
+      saveContext(refreshedContext);
+    }
+  }, [businesses, context, isLoaded, isSignedIn, loading]);
+
 
   function choosePersonal() {
-    const nextContext = { ...DEFAULT_CONTEXT };
-    setContext(nextContext);
-    saveContext(nextContext);
+    applyContext(DEFAULT_CONTEXT);
     setOpen(false);
   }
 
   function chooseBusiness(business: BusinessOption) {
-    const nextContext: PostingContext = {
+    applyContext({
       mode: "business",
       businessId: business.id,
       businessName: business.name,
       businessImage: business.image ?? null,
-    };
+    });
 
-    setContext(nextContext);
-    saveContext(nextContext);
     setOpen(false);
   }
 
-  const isBusinessMode = context.mode === "business";
+  if (!isLoaded || !isSignedIn) return null;
+
+  const isBusiness = context.mode === "business";
+  const canChooseMode = businesses.length > 0;
+
+  const selectedImage = isBusiness
+    ? context.businessImage
+    : userImage ?? null;
+
+  const selectedName = isBusiness
+    ? context.businessName || "Mi negocio"
+    : userName;
+
+  const subtitle = isBusiness
+    ? "Publicando como negocio"
+    : userEmail || "Publicando como persona";
 
   return (
-    <div className="relative">
+    <div className={`relative ${embedded ? "w-full" : "w-auto"}`}>
       <button
         type="button"
-        onClick={() => setOpen((value) => !value)}
-        aria-expanded={open}
-        className="flex max-w-[230px] items-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2 text-left transition hover:bg-neutral-50"
+        onClick={() => {
+          if (canChooseMode) setOpen((current) => !current);
+        }}
+        disabled={!canChooseMode}
+        aria-expanded={canChooseMode ? open : undefined}
+        aria-haspopup={canChooseMode ? "listbox" : undefined}
+        className={[
+          "flex w-full items-center gap-3 rounded-xl text-left transition",
+          embedded
+            ? "px-2 py-2 hover:bg-neutral-50"
+            : "max-w-[220px] border border-neutral-200 bg-white px-3 py-2 hover:bg-neutral-50",
+          canChooseMode ? "cursor-pointer" : "cursor-default",
+        ].join(" ")}
       >
-        {isBusinessMode && context.businessImage ? (
+        {selectedImage ? (
           <img
-            src={context.businessImage}
-            alt=""
-            className="size-8 shrink-0 rounded-full object-cover"
+            src={selectedImage}
+            alt={selectedName || "Identidad de publicación"}
+            className="size-10 shrink-0 rounded-full border border-neutral-200 object-cover"
           />
         ) : (
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-orange-50 text-[#f15a24]">
-            {isBusinessMode ? <Store size={17} /> : <User size={17} />}
-          </span>
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-600">
+            {isBusiness ? (
+              <Store className="size-5" strokeWidth={1.8} />
+            ) : (
+              <User className="size-5" strokeWidth={1.8} />
+            )}
+          </div>
         )}
 
-        <span className="min-w-0 flex-1">
-          <span className="block text-[10px] uppercase tracking-wide text-neutral-500">
-            Publicando como
-          </span>
-          <span className="block truncate text-sm font-semibold text-neutral-900">
-            {isBusinessMode
-              ? context.businessName || "Negocio"
-              : "Personal"}
-          </span>
-        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold text-neutral-900">
+            {selectedName}
+          </p>
 
-        <ChevronDown size={16} className="shrink-0 text-neutral-500" />
+          <p className="truncate text-xs text-neutral-500">
+            {subtitle}
+          </p>
+        </div>
+
+        {canChooseMode && (
+          <ChevronDown
+            className={`size-4 shrink-0 text-neutral-500 transition-transform ${
+              open ? "rotate-180" : ""
+            }`}
+          />
+        )}
       </button>
 
-      {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-xl border border-neutral-200 bg-white p-1.5 shadow-xl">
+      {open && canChooseMode && (
+        <div
+          className={[
+            "z-50 rounded-xl border border-neutral-200 bg-white p-1.5 shadow-lg",
+            embedded
+              ? "relative mt-1 w-full"
+              : "absolute right-0 top-full mt-2 w-72",
+          ].join(" ")}
+          role="listbox"
+          aria-label="Seleccionar identidad para publicar"
+        >
+          <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
+            Publicar como
+          </p>
+
           <button
             type="button"
+            role="option"
+            aria-selected={context.mode === "personal"}
             onClick={choosePersonal}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-neutral-50"
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-neutral-50"
           >
-            <span className="flex size-9 items-center justify-center rounded-full bg-neutral-100">
-              <User size={18} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold text-neutral-900">
-                Modo personal
-              </span>
-              <span className="block text-xs text-neutral-500">
-                Publicar con tu perfil
-              </span>
-            </span>
-            {!isBusinessMode && <Check size={17} className="text-[#f15a24]" />}
+            {userImage ? (
+              <img
+                src={userImage}
+                alt={userName}
+                className="size-9 shrink-0 rounded-full object-cover"
+              />
+            ) : (
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-600">
+                <User className="size-4" />
+              </div>
+            )}
+
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-neutral-800">
+                {userName}
+              </p>
+              <p className="text-xs text-neutral-500">Personal</p>
+            </div>
+
+            {context.mode === "personal" && (
+              <Check className="size-4 shrink-0 text-[#f15a24]" />
+            )}
           </button>
 
           <div className="my-1 border-t border-neutral-100" />
 
-          <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-neutral-500">
+          <p className="px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
             Tus negocios
           </p>
 
-          {loading ? (
-            <p className="px-3 py-3 text-sm text-neutral-500">
-              Cargando negocios…
-            </p>
-          ) : businesses.length ? (
-            <div className="max-h-56 overflow-y-auto">
-              {businesses.map((business) => {
-                const selected =
-                  isBusinessMode && context.businessId === business.id;
+          {businesses.map((business) => {
+            const selected =
+              context.mode === "business" &&
+              context.businessId === business.id;
 
-                return (
-                  <button
-                    key={business.id}
-                    type="button"
-                    onClick={() => chooseBusiness(business)}
-                    className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-neutral-50"
-                  >
-                    {business.image ? (
-                      <img
-                        src={business.image}
-                        alt=""
-                        className="size-9 shrink-0 rounded-full object-cover"
-                      />
-                    ) : (
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-orange-50 text-[#f15a24]">
-                        <Store size={18} />
-                      </span>
-                    )}
+            return (
+              <button
+                key={business.id}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                onClick={() => chooseBusiness(business)}
+                className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-neutral-50"
+              >
+                {business.image ? (
+                  <img
+                    src={business.image}
+                    alt={business.name}
+                    className="size-9 shrink-0 rounded-lg border border-neutral-200 object-cover"
+                  />
+                ) : (
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-[#f15a24]">
+                    <Store className="size-4" />
+                  </div>
+                )}
 
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-neutral-800">
-                      {business.name}
-                    </span>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-neutral-800">
+                  {business.name}
+                </span>
 
-                    {selected && (
-                      <Check size={17} className="text-[#f15a24]" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="px-3 py-2 text-sm text-neutral-500">
-              No encontramos negocios asociados a tu cuenta.
-            </p>
-          )}
+                {selected && (
+                  <Check className="size-4 shrink-0 text-[#f15a24]" />
+                )}
+              </button>
+            );
+          })}
 
-          <div className="mt-1 border-t border-neutral-100 pt-1">
-            <Link
-              href="/mis-negocios"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2 rounded-lg px-3 py-3 text-sm font-medium text-[#f15a24] hover:bg-orange-50"
-            >
-              <Store size={17} />
-              Gestionar mis negocios
-            </Link>
-          </div>
+          <div className="my-1 border-t border-neutral-100" />
+
+          <Link
+            href="/mis-negocios"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-[#f15a24] transition hover:bg-orange-50"
+          >
+            <Store className="size-4" />
+            Administrar mis negocios
+          </Link>
         </div>
       )}
     </div>
