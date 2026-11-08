@@ -6,7 +6,7 @@ export interface User {
   _id: string;
   clerkId: string;
   name: string;
-  username?: string;
+  userName?: string;
   email: string;
   role: UserRole;
   phone?: string;
