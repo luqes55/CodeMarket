@@ -1,4 +1,4 @@
-
+import { Suspense } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -65,6 +65,19 @@ function EmptySection({
   );
 }
 
+/**
+ * Marcador de carga mientras se resuelven los componentes cliente
+ * que usan useSearchParams().
+ */
+function SectionFallback({ height = "h-24" }: { height?: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`w-full animate-pulse rounded-2xl bg-gray-100 ${height}`}
+    />
+  );
+}
+
 export default function ExplorePage() {
   return (
     <main className="min-h-screen bg-[#fafafa] pb-28">
@@ -90,7 +103,9 @@ export default function ExplorePage() {
               </p>
 
               <div className="mt-5 max-w-2xl sm:mt-6">
-                <ExploreSearch />
+                <Suspense fallback={<SectionFallback height="h-12" />}>
+                  <ExploreSearch />
+                </Suspense>
 
                 <Link
                   href="/buscar"
@@ -112,12 +127,16 @@ export default function ExplorePage() {
             icon={Store}
           />
 
-          <ExploreCategories />
+          <Suspense fallback={<SectionFallback height="h-20" />}>
+            <ExploreCategories />
+          </Suspense>
         </section>
 
         {/* Negocios */}
         <section className="border-t border-gray-100 bg-white px-4 py-6 sm:px-6 sm:py-7 lg:px-10">
-          <FeaturedBusinesses />
+          <Suspense fallback={<SectionFallback height="h-48" />}>
+            <FeaturedBusinesses />
+          </Suspense>
         </section>
 
         {/* Promociones */}
@@ -128,7 +147,9 @@ export default function ExplorePage() {
             icon={Megaphone}
           />
 
-          <ExplorePromotions />
+          <Suspense fallback={<SectionFallback height="h-48" />}>
+            <ExplorePromotions />
+          </Suspense>
         </section>
 
         {/* Publicaciones */}
