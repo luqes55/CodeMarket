@@ -193,9 +193,9 @@ export default function PublicProfileHeader({
           </div>
 
           {/* Username */}
-          {user.userName && (
+          {user.username && (
             <p className="mt-1 text-sm text-gray-500">
-              @{user.userName}
+              @{user.username}
             </p>
           )}
 
