@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   X,
   ChevronLeft,
@@ -20,6 +20,8 @@ export default function PostImageGallery({
 }: PostImageGalleryProps) {
   const [currentImage, setCurrentImage] = useState(0);
   const [isViewerOpen, setIsViewerOpen] = useState(false);
+
+  const touchStartX = useRef<number | null>(null);
 
   const validImages = images.filter(
     (image): image is string =>
@@ -42,6 +44,37 @@ export default function PostImageGallery({
     );
   }, [validImages.length]);
 
+  const handleTouchStart = useCallback(
+    (event: React.TouchEvent<HTMLElement>) => {
+      touchStartX.current = event.touches[0]?.clientX ?? null;
+    },
+    [],
+  );
+
+  const handleTouchEnd = useCallback(
+    (event: React.TouchEvent<HTMLElement>) => {
+      const startX = touchStartX.current;
+      touchStartX.current = null;
+
+      if (startX === null) return;
+
+      const endX = event.changedTouches[0]?.clientX;
+
+      if (endX === undefined) return;
+
+      const difference = startX - endX;
+
+      if (Math.abs(difference) < 50) return;
+
+      if (difference > 0) {
+        showNext();
+      } else {
+        showPrevious();
+      }
+    },
+    [showNext, showPrevious],
+  );
+
   useEffect(() => {
     if (!isViewerOpen) return;
 
@@ -52,6 +85,7 @@ export default function PostImageGallery({
     }
 
     const previousOverflow = document.body.style.overflow;
+
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", handleKeyDown);
 
@@ -61,30 +95,18 @@ export default function PostImageGallery({
     };
   }, [isViewerOpen, closeViewer, showPrevious, showNext]);
 
-  if (validImages.length === 0) return null;
-
-  function handleTouchStart(
-    event: React.TouchEvent<HTMLDivElement>,
-  ) {
-    event.currentTarget.dataset.startX =
-      event.touches[0].clientX.toString();
-  }
-
-  function handleTouchEnd(
-    event: React.TouchEvent<HTMLDivElement>,
-  ) {
-    const startX = Number(event.currentTarget.dataset.startX);
-    const endX = event.changedTouches[0].clientX;
-    const difference = startX - endX;
-
-    if (Math.abs(difference) < 50) return;
-
-    if (difference > 0) {
-      showNext();
-    } else {
-      showPrevious();
+  useEffect(() => {
+    if (validImages.length === 0) {
+      setCurrentImage(0);
+      return;
     }
-  }
+
+    setCurrentImage((current) =>
+      Math.min(current, validImages.length - 1),
+    );
+  }, [validImages.length]);
+
+  if (validImages.length === 0) return null;
 
   return (
     <>
@@ -161,7 +183,7 @@ export default function PostImageGallery({
             </span>
           )}
 
-          {/* Imagen */}
+          {/* Imagen ampliada con soporte táctil */}
           <img
             src={validImages[currentImage]}
             alt={`Imagen ampliada ${currentImage + 1} de ${authorName}`}
