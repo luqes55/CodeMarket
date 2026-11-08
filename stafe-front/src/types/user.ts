@@ -9,7 +9,7 @@ export interface User {
   email: string;
   role: UserRole;
   phone?: string;
-
+  isVerified?: boolean;
   avatar?: UserImage;
   coverImage?: UserImage;
 
