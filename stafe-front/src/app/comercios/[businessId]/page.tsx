@@ -1,6 +1,7 @@
+
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -20,7 +21,6 @@ import {
   BedDouble,
   Compass,
   Image as ImageIcon,
-  type LucideIcon,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 
@@ -58,8 +58,8 @@ interface Offering {
   name: string;
   description?: string;
   price?: number | null;
-  images: string[];
-  active: boolean;
+  images?: string[];
+  attributes?: Record<string, unknown>;
 }
 
 interface BusinessPost {
@@ -78,53 +78,15 @@ interface PostsResponse {
   nextCursor: string | null;
 }
 
-interface ViewerState {
-  images: string[];
-  index: number;
-}
-
 const DEFAULT_LIMIT = 12;
-
-const OFFERING_TYPES: OfferingType[] = [
-  "PRODUCT",
-  "MENU_ITEM",
-  "SERVICE",
-  "ROOM",
-  "EXPERIENCE",
-];
-
-const TYPE_BADGES: Record<OfferingType, string> = {
-  PRODUCT: "Producto",
-  MENU_ITEM: "Menú",
-  SERVICE: "Servicio",
-  ROOM: "Habitación",
-  EXPERIENCE: "Experiencia",
-};
-
-const TYPE_ICONS: Record<OfferingType, LucideIcon> = {
-  PRODUCT: Package,
-  MENU_ITEM: Utensils,
-  SERVICE: Wrench,
-  ROOM: BedDouble,
-  EXPERIENCE: Compass,
-};
 
 function getCategoryName(category?: Business["category"]) {
   if (typeof category === "string") return category;
   return category?.name ?? "Negocio local";
 }
 
-function getSectionTitle(
-  categoryName: string,
-  offerings: Offering[],
-): string {
+function getOfferingLabel(categoryName: string, type: OfferingType) {
   const category = categoryName.toLowerCase();
-  const types = new Set(offerings.map((item) => item.type));
-
-  // Con varios tipos de registros mezclados, el título es general.
-  if (types.size > 1) return "Nuestro catálogo";
-
-  const type = offerings[0]?.type;
 
   if (type === "MENU_ITEM" || category.includes("restaurante")) {
     return "Nuestro menú";
@@ -145,11 +107,29 @@ function getSectionTitle(
   return "Nuestro catálogo";
 }
 
-function getWhatsAppUrl(
-  phone?: string,
-  businessName?: string,
-  itemName?: string,
-) {
+function getOfferingIcon(categoryName: string, type: OfferingType) {
+  const category = categoryName.toLowerCase();
+
+  if (type === "MENU_ITEM" || category.includes("restaurante")) {
+    return Utensils;
+  }
+
+  if (type === "SERVICE" || category.includes("taller")) {
+    return Wrench;
+  }
+
+  if (type === "ROOM" || category.includes("hotel")) {
+    return BedDouble;
+  }
+
+  if (type === "EXPERIENCE" || category.includes("turismo")) {
+    return Compass;
+  }
+
+  return Package;
+}
+
+function getWhatsAppUrl(phone?: string, businessName?: string) {
   if (!phone) return null;
 
   let number = phone.replace(/\D/g, "");
@@ -160,12 +140,8 @@ function getWhatsAppUrl(
 
   if (number.length < 10) return null;
 
-  const base = `Hola, vi ${businessName || "tu negocio"} en Vitrina Comercial`;
-
   const message = encodeURIComponent(
-    itemName
-      ? `${base} y quisiera información sobre «${itemName}».`
-      : `${base} y quisiera más información.`,
+    `Hola, vi ${businessName || "tu negocio"} en Vitrina Comercial y quisiera más información.`,
   );
 
   return `https://wa.me/${number}?text=${message}`;
@@ -202,114 +178,6 @@ function getErrorMessage(error: unknown) {
   return "No fue posible cargar el negocio.";
 }
 
-/**
- * Extrae un arreglo de una respuesta que puede venir envuelta
- * (por ejemplo { products: [...] }, { data: { items: [...] } }, etc.).
- */
-function unwrapArray(data: unknown, keys: string[]): unknown[] {
-  let value = data;
-
-  for (let i = 0; i < 6; i++) {
-    if (Array.isArray(value)) return value;
-
-    if (!value || typeof value !== "object") return [];
-
-    const record = value as Record<string, unknown>;
-
-    const key = [...keys, "results", "docs", "result"].find(
-      (candidate) => Array.isArray(record[candidate]),
-    );
-
-    if (key) return record[key] as unknown[];
-
-    if (record.data && typeof record.data === "object") {
-      value = record.data;
-      continue;
-    }
-
-    return [];
-  }
-
-  return [];
-}
-
-function toPrice(value: unknown): number | null | undefined {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-
-  if (value === null) return null;
-
-  if (typeof value === "string" && value.trim() !== "") {
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-
-  return undefined;
-}
-
-/**
- * Convierte productos/platos (colección products) y offerings
- * (servicios, habitaciones, experiencias) al mismo formato.
- */
-function normalizeCatalogItems(
-  data: unknown,
-  keys: string[],
-  source: "product" | "offering",
-): Offering[] {
-  const items: Offering[] = [];
-
-  for (const raw of unwrapArray(data, keys)) {
-    if (!raw || typeof raw !== "object") continue;
-
-    const record = raw as Record<string, unknown>;
-
-    const name = String(record.name ?? "").trim();
-    if (!name) continue;
-
-    const id = String(record._id ?? record.id ?? "");
-
-    const images = Array.isArray(record.images)
-      ? record.images.filter(
-          (image): image is string =>
-            typeof image === "string" && image.length > 0,
-        )
-      : [];
-
-    // Los productos antiguos pueden tener solo el campo "image".
-    if (
-      images.length === 0 &&
-      typeof record.image === "string" &&
-      record.image
-    ) {
-      images.push(record.image);
-    }
-
-    let type: OfferingType;
-
-    if (source === "product") {
-      type = record.type === "MENU_ITEM" ? "MENU_ITEM" : "PRODUCT";
-    } else {
-      type = OFFERING_TYPES.includes(record.type as OfferingType)
-        ? (record.type as OfferingType)
-        : "PRODUCT";
-    }
-
-    items.push({
-      _id: id || `${source}-${name}`,
-      type,
-      name,
-      description:
-        typeof record.description === "string"
-          ? record.description
-          : undefined,
-      price: toPrice(record.price),
-      images,
-      active: record.active !== false,
-    });
-  }
-
-  return items;
-}
-
 export default function BusinessDetailPage() {
   const params = useParams<{ businessId: string }>();
   const router = useRouter();
@@ -326,7 +194,8 @@ export default function BusinessDetailPage() {
   const [postsLoading, setPostsLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const [viewer, setViewer] = useState<ViewerState | null>(null);
+  const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [galleryIndex, setGalleryIndex] = useState(0);
 
   const [activeSection, setActiveSection] = useState<
     "principal" | "about"
@@ -352,76 +221,42 @@ export default function BusinessDetailPage() {
 
         if (cancelled) return;
 
+        setBusiness(data);
+
         if (!data?._id) {
           throw new Error(
             "La respuesta del negocio no contiene un ID válido.",
           );
         }
 
-        setBusiness(data);
         setOfferingsLoading(true);
         setPostsLoading(true);
 
-        // Productos y platos viven en "products"; servicios, habitaciones
-        // y experiencias en "offerings". Se consultan por separado.
-        const [productsResult, offeringsResult, postsResult] =
-          await Promise.allSettled([
-            apiFetch<unknown>(null, `/products/business/${data._id}`),
-            apiFetch<unknown>(null, `/businesses/${data._id}/offerings`),
-            apiFetch<PostsResponse>(
-              null,
-              `/posts/business/${data._id}?limit=${DEFAULT_LIMIT}`,
-            ),
-          ]);
+        const [offeringsResult, postsResult] = await Promise.allSettled([
+          apiFetch<Offering[]>(
+            null,
+            `/businesses/${data._id}/offerings`,
+          ),
+          apiFetch<PostsResponse>(
+            null,
+            `/posts/business/${data._id}?limit=${DEFAULT_LIMIT}`,
+          ),
+        ]);
 
         if (cancelled) return;
 
-        const products =
-          productsResult.status === "fulfilled"
-            ? normalizeCatalogItems(
-                productsResult.value,
-                ["products", "items"],
-                "product",
-              )
-            : [];
-
-        const otherOfferings =
-          offeringsResult.status === "fulfilled"
-            ? normalizeCatalogItems(
-                offeringsResult.value,
-                ["offerings", "items"],
-                "offering",
-              )
-            : [];
-
-        if (productsResult.status === "rejected") {
-          console.error(
-            "No fue posible cargar los productos:",
-            productsResult.reason,
+        if (offeringsResult.status === "fulfilled") {
+          setOfferings(
+            Array.isArray(offeringsResult.value)
+              ? offeringsResult.value
+              : [],
           );
-        }
-
-        if (offeringsResult.status === "rejected") {
+        } else {
           console.error(
-            "No fue posible cargar los servicios:",
+            "No fue posible cargar el catálogo:",
             offeringsResult.reason,
           );
         }
-
-        // Se une todo sin duplicados y solo se muestra lo disponible.
-        const merged = new Map<string, Offering>();
-
-        for (const item of [...products, ...otherOfferings]) {
-          if (!item.active) continue;
-
-          const key = `${item.type}-${item._id}`;
-
-          if (!merged.has(key)) {
-            merged.set(key, item);
-          }
-        }
-
-        setOfferings(Array.from(merged.values()));
 
         if (postsResult.status === "fulfilled") {
           const result = postsResult.value;
@@ -459,15 +294,13 @@ export default function BusinessDetailPage() {
     };
   }, [businessName]);
 
-  const uniqueGalleryImages = useMemo(() => {
-    const images = [
-      business?.coverImage,
-      business?.logo,
-      ...(business?.images ?? []),
-    ].filter((image): image is string => Boolean(image));
+  const galleryImages = [
+    business?.coverImage,
+    business?.logo,
+    ...(business?.images ?? []),
+  ].filter((image): image is string => Boolean(image));
 
-    return Array.from(new Set(images));
-  }, [business?.coverImage, business?.logo, business?.images]);
+  const uniqueGalleryImages = Array.from(new Set(galleryImages));
 
   const categoryName = getCategoryName(business?.category);
   const whatsappUrl = getWhatsAppUrl(business?.phone, business?.name);
@@ -480,46 +313,47 @@ export default function BusinessDetailPage() {
     (post) => post.type !== "promotion",
   );
 
-  const openViewer = useCallback((images: string[], index = 0) => {
-    if (images.length === 0) return;
-
-    setViewer({
-      images,
-      index: Math.min(Math.max(index, 0), images.length - 1),
-    });
+  const openGallery = useCallback((image: string) => {
+    setSelectedImage(image);
   }, []);
 
-  const closeViewer = useCallback(() => {
-    setViewer(null);
+  const closeGallery = useCallback(() => {
+    setSelectedImage(null);
   }, []);
 
-  const navigateViewer = useCallback((direction: -1 | 1) => {
-    setViewer((current) => {
-      if (!current || current.images.length < 2) return current;
+  const navigateGallery = useCallback(
+    (direction: -1 | 1) => {
+      if (!uniqueGalleryImages.length) return;
+
+      const currentIndex = selectedImage
+        ? uniqueGalleryImages.indexOf(selectedImage)
+        : galleryIndex;
 
       const nextIndex =
-        (current.index + direction + current.images.length) %
-        current.images.length;
+        (Math.max(currentIndex, 0) +
+          direction +
+          uniqueGalleryImages.length) %
+        uniqueGalleryImages.length;
 
-      return { ...current, index: nextIndex };
-    });
-  }, []);
-
-  const viewerOpen = viewer !== null;
+      setGalleryIndex(nextIndex);
+      setSelectedImage(uniqueGalleryImages[nextIndex]);
+    },
+    [galleryIndex, selectedImage, uniqueGalleryImages],
+  );
 
   useEffect(() => {
-    if (!viewerOpen) return;
+    if (!selectedImage) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeViewer();
-      if (event.key === "ArrowLeft") navigateViewer(-1);
-      if (event.key === "ArrowRight") navigateViewer(1);
+      if (event.key === "Escape") closeGallery();
+      if (event.key === "ArrowLeft") navigateGallery(-1);
+      if (event.key === "ArrowRight") navigateGallery(1);
     };
 
     window.addEventListener("keydown", handleKeyDown);
 
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [viewerOpen, closeViewer, navigateViewer]);
+  }, [selectedImage, closeGallery, navigateGallery]);
 
   // Estado de carga.
   if (loading) {
@@ -589,15 +423,18 @@ export default function BusinessDetailPage() {
     );
   }
 
+  const OfferingIcon = getOfferingIcon(
+    categoryName,
+    offerings[0]?.type ?? "PRODUCT",
+  );
+
   const offeringSectionTitle = offerings.length
-    ? getSectionTitle(categoryName, offerings)
+    ? getOfferingLabel(categoryName, offerings[0].type)
     : categoryName.toLowerCase().includes("restaurante")
       ? "Nuestro menú"
       : categoryName.toLowerCase().includes("hotel")
         ? "Alojamiento y experiencias"
         : "Nuestro catálogo";
-
-  const coverImage = business.coverImage || business.logo;
 
   return (
     <main className="min-h-screen bg-white pb-12 text-gray-900">
@@ -634,20 +471,24 @@ export default function BusinessDetailPage() {
         {/* Encabezado del negocio integrado en la portada */}
         <section className="relative mt-3">
           <div className="relative h-64 overflow-hidden rounded-lg bg-gray-100 sm:h-80">
-            {coverImage ? (
+            {business.coverImage || business.logo ? (
               <button
                 type="button"
-                onClick={() =>
-                  openViewer(
-                    uniqueGalleryImages,
-                    uniqueGalleryImages.indexOf(coverImage),
-                  )
-                }
+                onClick={() => {
+                  const image = business.coverImage || business.logo;
+
+                  if (image) {
+                    setGalleryIndex(
+                      Math.max(uniqueGalleryImages.indexOf(image), 0),
+                    );
+                    openGallery(image);
+                  }
+                }}
                 className="absolute inset-0 h-full w-full"
                 aria-label="Ampliar portada del negocio"
               >
                 <img
-                  src={coverImage}
+                  src={business.coverImage || business.logo}
                   alt={`Portada de ${business.name}`}
                   className="h-full w-full object-cover"
                 />
@@ -666,7 +507,10 @@ export default function BusinessDetailPage() {
             {uniqueGalleryImages.length > 1 && (
               <button
                 type="button"
-                onClick={() => openViewer(uniqueGalleryImages, 0)}
+                onClick={() => {
+                  setGalleryIndex(0);
+                  openGallery(uniqueGalleryImages[0]);
+                }}
                 className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-md bg-black/55 px-3 py-2 text-xs font-medium text-white backdrop-blur"
               >
                 <Images size={15} />
@@ -674,7 +518,7 @@ export default function BusinessDetailPage() {
               </button>
             )}
 
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-3 p-4 sm:gap-4 sm:p-6">
+            <div className="absolute inset-x-0 bottom-0 flex items-end gap-3 p-4 sm:gap-4 sm:p-6">
               <div className="flex h-[68px] w-[68px] shrink-0 items-center justify-center overflow-hidden rounded-lg border-2 border-white/80 bg-white shadow-md sm:h-20 sm:w-20">
                 {business.logo ? (
                   <img
@@ -895,9 +739,15 @@ export default function BusinessDetailPage() {
                   {business.images.map((image, index) => (
                     <button
                       key={`${image}-${index}`}
-                      onClick={() =>
-                        openViewer(business.images ?? [], index)
-                      }
+                      onClick={() => {
+                        setGalleryIndex(
+                          Math.max(
+                            uniqueGalleryImages.indexOf(image),
+                            0,
+                          ),
+                        );
+                        openGallery(image);
+                      }}
                       className="h-36 w-52 shrink-0 overflow-hidden rounded-md bg-gray-100 sm:h-48 sm:w-72"
                       aria-label={`Ver foto ${index + 1}`}
                     >
@@ -919,7 +769,7 @@ export default function BusinessDetailPage() {
               )}
             </section>
 
-            {/* Catálogo: productos, platos, servicios, habitaciones y experiencias */}
+            {/* Catálogo */}
             <section>
               <div className="mb-4 flex items-end justify-between gap-3">
                 <div>
@@ -959,23 +809,27 @@ export default function BusinessDetailPage() {
               ) : offerings.length > 0 ? (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
                   {offerings.map((offering) => {
-                    const image = offering.images[0];
-                    const TypeIcon = TYPE_ICONS[offering.type];
-
-                    const itemWhatsAppUrl = getWhatsAppUrl(
-                      business.phone,
-                      business.name,
-                      offering.name,
-                    );
+                    const image = offering.images?.[0];
 
                     return (
                       <article
-                        key={`${offering.type}-${offering._id}`}
+                        key={offering._id}
                         className="group overflow-hidden rounded-md border border-gray-100 bg-white transition hover:border-gray-300 hover:shadow-sm"
                       >
                         <button
                           type="button"
-                          onClick={() => openViewer(offering.images, 0)}
+                          onClick={() => {
+                            if (!image) return;
+
+                            setGalleryIndex(
+                              Math.max(
+                                uniqueGalleryImages.indexOf(image),
+                                0,
+                              ),
+                            );
+
+                            openGallery(image);
+                          }}
                           disabled={!image}
                           className="relative block aspect-[4/3] w-full overflow-hidden bg-gray-50 text-left"
                           aria-label={`Ver imagen de ${offering.name}`}
@@ -989,20 +843,24 @@ export default function BusinessDetailPage() {
                             />
                           ) : (
                             <div className="flex h-full items-center justify-center text-gray-300">
-                              <TypeIcon size={32} strokeWidth={1.3} />
+                              <OfferingIcon
+                                size={32}
+                                strokeWidth={1.3}
+                              />
                             </div>
                           )}
 
                           <span className="absolute left-2 top-2 rounded-sm bg-white/90 px-2 py-1 text-[10px] font-medium text-gray-600 backdrop-blur">
-                            {TYPE_BADGES[offering.type]}
+                            {offering.type === "MENU_ITEM"
+                              ? "Menú"
+                              : offering.type === "SERVICE"
+                                ? "Servicio"
+                                : offering.type === "ROOM"
+                                  ? "Habitación"
+                                  : offering.type === "EXPERIENCE"
+                                    ? "Experiencia"
+                                    : "Producto"}
                           </span>
-
-                          {offering.images.length > 1 && (
-                            <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-sm bg-black/60 px-2 py-1 text-[10px] font-medium text-white">
-                              <Images size={11} />
-                              {offering.images.length}
-                            </span>
-                          )}
                         </button>
 
                         <div className="p-3 sm:p-4">
@@ -1021,9 +879,9 @@ export default function BusinessDetailPage() {
                               {formatPrice(offering.price)}
                             </p>
 
-                            {itemWhatsAppUrl && (
+                            {whatsappUrl && (
                               <a
-                                href={itemWhatsAppUrl}
+                                href={whatsappUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-gray-200 px-2 py-2 text-xs font-medium text-gray-700 transition hover:border-gray-900 hover:bg-gray-50"
@@ -1084,7 +942,7 @@ export default function BusinessDetailPage() {
                     >
                       {post.images?.[0] && (
                         <button
-                          onClick={() => openViewer(post.images ?? [], 0)}
+                          onClick={() => openGallery(post.images![0])}
                           className="block aspect-[16/9] w-full overflow-hidden bg-gray-50"
                           aria-label="Ampliar imagen de promoción"
                         >
@@ -1169,9 +1027,7 @@ export default function BusinessDetailPage() {
                           {post.images.slice(0, 2).map((image, index) => (
                             <button
                               key={`${post._id}-${image}-${index}`}
-                              onClick={() =>
-                                openViewer(post.images ?? [], index)
-                              }
+                              onClick={() => openGallery(image)}
                               className="aspect-[4/3] overflow-hidden"
                               aria-label={`Ampliar imagen ${index + 1} de la publicación`}
                             >
@@ -1246,28 +1102,28 @@ export default function BusinessDetailPage() {
       </div>
 
       {/* Visor de imágenes */}
-      {viewer && (
+      {selectedImage && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/95 p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Visor de imágenes"
-          onClick={closeViewer}
+          onClick={closeGallery}
         >
           <button
-            onClick={closeViewer}
+            onClick={closeGallery}
             aria-label="Cerrar imagen"
             className="absolute right-4 top-4 z-10 rounded-full bg-white/10 p-2.5 text-white transition hover:bg-white/20"
           >
             <X size={23} />
           </button>
 
-          {viewer.images.length > 1 && (
+          {uniqueGalleryImages.length > 1 && (
             <>
               <button
                 onClick={(event) => {
                   event.stopPropagation();
-                  navigateViewer(-1);
+                  navigateGallery(-1);
                 }}
                 aria-label="Imagen anterior"
                 className="absolute left-3 z-10 rounded-full bg-white/10 p-2.5 text-white transition hover:bg-white/20 sm:left-6"
@@ -1278,7 +1134,7 @@ export default function BusinessDetailPage() {
               <button
                 onClick={(event) => {
                   event.stopPropagation();
-                  navigateViewer(1);
+                  navigateGallery(1);
                 }}
                 aria-label="Imagen siguiente"
                 className="absolute right-3 z-10 rounded-full bg-white/10 p-2.5 text-white transition hover:bg-white/20 sm:right-6"
@@ -1289,15 +1145,19 @@ export default function BusinessDetailPage() {
           )}
 
           <img
-            src={viewer.images[viewer.index]}
-            alt="Imagen ampliada"
+            src={selectedImage}
+            alt="Imagen ampliada del negocio"
             onClick={(event) => event.stopPropagation()}
             className="max-h-[88vh] max-w-full rounded-sm object-contain"
           />
 
-          {viewer.images.length > 1 && (
+          {uniqueGalleryImages.length > 1 && (
             <div className="absolute bottom-5 rounded-full bg-white/10 px-3 py-1.5 text-xs text-white backdrop-blur">
-              {viewer.index + 1} / {viewer.images.length}
+              {Math.max(
+                uniqueGalleryImages.indexOf(selectedImage),
+                0,
+              ) + 1}{" "}
+              / {uniqueGalleryImages.length}
             </div>
           )}
         </div>
