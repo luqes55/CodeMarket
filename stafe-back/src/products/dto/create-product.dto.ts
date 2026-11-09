@@ -1,37 +1,66 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNumber, IsObject, IsOptional, IsString } from 'class-validator';
+
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsArray,
+  IsIn,
+  IsNumber,
+  IsObject,
+  IsOptional,
+  IsString,
+  Min,
+} from 'class-validator';
 
 export class CreateProductDto {
-
-  @ApiProperty({
-    example: 'Bandeja Paisa',
-  })
+  @ApiProperty({ example: 'Bandeja Paisa' })
   @IsString()
   name: string;
 
-  @ApiProperty({
-    example: 'Plato típico antioqueño',
-  })
+  @ApiPropertyOptional({ example: 'Plato típico antioqueño' })
+  @IsOptional()
   @IsString()
-  description: string;
+  description?: string;
 
-  @ApiProperty({
-    example: 25000,
-  })
+  @ApiProperty({ example: 25000, minimum: 0 })
   @IsNumber()
+  @Min(0)
   price: number;
 
-  @ApiProperty({
-    example: '665abc123',
-  })
+  @ApiProperty({ example: '665abc123' })
   @IsString()
   business: string;
 
-  @ApiProperty({
-    example: { capacity: 2, hasBreakfast: true },
+  @ApiPropertyOptional({
+    enum: ['PRODUCT', 'MENU_ITEM'],
+    example: 'MENU_ITEM',
     description:
-      'Valores para los campos dinámicos definidos en la categoría (itemFields)',
-    required: false,
+      'PRODUCT para artículos comerciales o MENU_ITEM para platos y bebidas.',
+  })
+  @IsOptional()
+  @IsIn(['PRODUCT', 'MENU_ITEM'])
+  type?: 'PRODUCT' | 'MENU_ITEM';
+
+  @ApiPropertyOptional({
+    example: 'https://res.cloudinary.com/demo/image.jpg',
+  })
+  @IsOptional()
+  @IsString()
+  image?: string;
+
+  @ApiPropertyOptional({
+    example: [
+      'https://res.cloudinary.com/demo/image-1.jpg',
+      'https://res.cloudinary.com/demo/image-2.jpg',
+    ],
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  images?: string[];
+
+  @ApiPropertyOptional({
+    example: { available: true, category: 'Platos principales' },
+    description: 'Campos dinámicos definidos por category.itemFields',
   })
   @IsOptional()
   @IsObject()

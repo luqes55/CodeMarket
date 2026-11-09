@@ -68,10 +68,12 @@ export class UsersService {
     phone?: string;
     role: string;
   }) {
-    const existingUser =
-      await this.userModel.findOne({
-        email: data.email,
-      });
+    const email = data.email.trim().toLowerCase();
+    const name = data.name.trim();
+
+    const existingUser = await this.userModel.findOne({
+      email,
+    });
 
     if (existingUser) {
       throw new ConflictException(
@@ -79,70 +81,49 @@ export class UsersService {
       );
     }
 
-    const [firstName, ...lastNameParts] =
-      data.name.trim().split(' ');
+    const [firstName, ...lastNameParts] = name.split(' ');
 
-    const lastName =
-      lastNameParts.join(' ') || undefined;
+    const lastName = lastNameParts.join(' ') || undefined;
+
+    // Generar el username ANTES de crear el usuario en Clerk.
+    const username = await this.generateUniqueUsername(name);
 
     let clerkUser;
 
     try {
-      const temporaryPassword =
-        `${randomUUID()}Aa1!`;
+      const temporaryPassword = `${randomUUID()}Aa1!`;
 
-      clerkUser =
-        await this.clerkService.createUser({
-          email: data.email,
-          firstName,
-          lastName,
-          password: temporaryPassword,
-        });
+      clerkUser = await this.clerkService.createUser({
+        email,
+        firstName,
+        lastName,
+        username,
+        password: temporaryPassword,
+      });
     } catch (error) {
-      console.error(
-        'Error creando usuario en Clerk:',
-        error,
-      );
+      console.error('Error creando usuario en Clerk:', error);
 
       throw new InternalServerErrorException(
-        'No fue posible crear el usuario en Clerk.',
+        'No fue posible crear el usuario en Clerk. Verifica los datos y la configuración de autenticación.',
       );
     }
 
     try {
-      const username =
-        await this.generateUniqueUsername(
-          data.name,
-        );
-
-      const mongoUser =
-        await this.userModel.create({
-          clerkId: clerkUser.id,
-          username,
-          name: data.name,
-          email: data.email,
-          phone: data.phone,
-          role: data.role,
-        });
+      const mongoUser = await this.userModel.create({
+        clerkId: clerkUser.id,
+        username,
+        name,
+        email,
+        phone: data.phone,
+        role: data.role,
+      });
 
       return mongoUser;
     } catch (error) {
-      console.error(
-        'Error creando usuario en MongoDB:',
-        error,
-      );
-
-      /*
-       * Importante:
-       * Clerk ya creó el usuario pero MongoDB falló.
-       *
-       * No dejamos que el error pase silenciosamente.
-       * Más adelante podemos implementar compensación
-       * eliminando el usuario de Clerk.
-       */
+      console.error('Error creando usuario en MongoDB:', error);
 
       throw new InternalServerErrorException(
-        'El usuario fue creado en Clerk, pero no fue posible crear su perfil.',
+        'El usuario fue creado en Clerk, pero no fue posible crear su perfil en MongoDB.',
       );
     }
   }

@@ -3,11 +3,21 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Store, Tag, ChevronRight } from "lucide-react";
+import { Store } from "lucide-react";
+
+interface FeedBusinessImage {
+  url?: string;
+  publicId?: string;
+}
 
 interface FeedOffering {
   _id: string;
-  type: "PRODUCT" | "MENU_ITEM" | "SERVICE" | "ROOM" | "EXPERIENCE";
+  type:
+    | "PRODUCT"
+    | "MENU_ITEM"
+    | "SERVICE"
+    | "ROOM"
+    | "EXPERIENCE";
   name: string;
   description?: string;
   price?: number | null;
@@ -16,7 +26,7 @@ interface FeedOffering {
   business?: {
     _id: string;
     name?: string;
-    image?: string;
+    image?: string | FeedBusinessImage | null;
     active?: boolean;
   } | null;
 }
@@ -33,13 +43,63 @@ const offeringLabels: Record<FeedOffering["type"], string> = {
   EXPERIENCE: "Experiencia",
 };
 
-export default function OfferingCard({ offering }: OfferingCardProps) {
+/**
+ * Avatar del negocio.
+ * Admite image como URL o como objeto { url }.
+ * Si la imagen falla, muestra el icono de comercio.
+ */
+function BusinessAvatar({
+  image,
+  name,
+}: {
+  image: string;
+  name: string;
+}) {
+  const [imageError, setImageError] = useState(false);
+
+  return (
+    <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-gray-50">
+      {image && !imageError ? (
+        <img
+          src={image}
+          alt={`Logo de ${name}`}
+          onError={() => setImageError(true)}
+          className="h-full w-full object-cover"
+          loading="lazy"
+        />
+      ) : (
+        <Store
+          size={21}
+          className="text-gray-500"
+          aria-hidden="true"
+        />
+      )}
+    </div>
+  );
+}
+
+export default function OfferingCard({
+  offering,
+}: OfferingCardProps) {
   const router = useRouter();
   const galleryRef = useRef<HTMLDivElement>(null);
+
   const [activeImage, setActiveImage] = useState(0);
 
   const business = offering.business;
-  const images = (offering.images ?? []).filter(Boolean);
+
+  // Normalizar la imagen del negocio.
+  // Admite tanto una URL como un objeto UserImage.
+  const businessImage =
+    typeof business?.image === "string"
+      ? business.image
+      : business?.image?.url || "";
+
+  const images = (offering.images ?? []).filter(
+    (image): image is string =>
+      typeof image === "string" && image.trim().length > 0,
+  );
+
   const hasMultipleImages = images.length > 1;
 
   const price =
@@ -54,7 +114,9 @@ export default function OfferingCard({ offering }: OfferingCardProps) {
 
   function openBusiness() {
     if (business?.name) {
-      router.push(`/comercios/${encodeURIComponent(business.name)}`);
+      router.push(
+        `/comercios/${encodeURIComponent(business.name)}`,
+      );
     }
   }
 
@@ -71,17 +133,21 @@ export default function OfferingCard({ offering }: OfferingCardProps) {
 
   function handleGalleryScroll() {
     const gallery = galleryRef.current;
+
     if (!gallery || gallery.clientWidth === 0) return;
 
     const index = Math.round(
       gallery.scrollLeft / gallery.clientWidth,
     );
 
-    setActiveImage(Math.min(index, images.length - 1));
+    setActiveImage(
+      Math.max(0, Math.min(index, images.length - 1)),
+    );
   }
 
   function goToImage(index: number) {
     const gallery = galleryRef.current;
+
     if (!gallery) return;
 
     gallery.scrollTo({
@@ -103,22 +169,16 @@ export default function OfferingCard({ offering }: OfferingCardProps) {
     >
       {/* Encabezado del comercio */}
       <div className="flex items-center gap-3 px-4 py-4">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-gray-50">
-          {business?.image ? (
-            <img
-              src={business.image}
-              alt={business.name || "Comercio"}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <Store size={21} className="text-gray-500" />
-          )}
-        </div>
+        <BusinessAvatar
+          image={businessImage}
+          name={business?.name || "Comercio"}
+        />
 
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-gray-900">
             {business?.name || "Comercio"}
           </p>
+
           <p className="text-xs text-gray-500">
             Oferta comercial
           </p>
@@ -136,8 +196,6 @@ export default function OfferingCard({ offering }: OfferingCardProps) {
             ref={galleryRef}
             onScroll={handleGalleryScroll}
             onClick={(event) => {
-              // Permite navegar al comercio haciendo clic en la imagen,
-              // pero conserva el desplazamiento horizontal táctil.
               if (event.target === galleryRef.current) {
                 openBusiness();
               }
@@ -160,7 +218,7 @@ export default function OfferingCard({ offering }: OfferingCardProps) {
             ))}
           </div>
 
-          {/* Número de imágenes */}
+          {/* Contador de imágenes */}
           {hasMultipleImages && (
             <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm">
               {activeImage + 1}/{images.length}
@@ -182,7 +240,9 @@ export default function OfferingCard({ offering }: OfferingCardProps) {
                     goToImage(index);
                   }}
                   aria-label={`Ver imagen ${index + 1}`}
-                  aria-current={activeImage === index ? "true" : undefined}
+                  aria-current={
+                    activeImage === index ? "true" : undefined
+                  }
                   className={`h-2 rounded-full shadow-sm transition-all duration-200 ${
                     activeImage === index
                       ? "w-5 bg-[#f15a24]"

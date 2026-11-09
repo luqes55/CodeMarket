@@ -1,3 +1,4 @@
+
 import {
   Body,
   Controller,
@@ -18,7 +19,6 @@ import { CurrentUser } from '../clerk/current-user.decorator';
 
 @Controller('products')
 export class ProductsController {
-
   constructor(
     private readonly productsService: ProductsService,
   ) {}
@@ -28,27 +28,33 @@ export class ProductsController {
     return this.productsService.findAll();
   }
 
-
   @Post()
   @UseGuards(ClerkGuard)
   create(
     @Body() body: CreateProductDto,
     @CurrentUser() user: any,
   ) {
-    return this.productsService.create(
-      body,
+    return this.productsService.create(body, user.sub);
+  }
+
+  // Catálogo administrativo: productos activos e inactivos.
+  @Get('business/:id/manage')
+  @UseGuards(ClerkGuard)
+  findForBusinessManagement(
+    @Param('id') id: string,
+    @CurrentUser() user: any,
+  ) {
+    return this.productsService.findForBusinessManagement(
+      id,
       user.sub,
     );
   }
 
-
+  // Catálogo público: solo productos activos.
   @Get('business/:id')
-  findByBusiness(
-    @Param('id') id: string,
-  ) {
+  findByBusiness(@Param('id') id: string) {
     return this.productsService.findByBusiness(id);
   }
-
 
   @Put(':id')
   @UseGuards(ClerkGuard)
@@ -57,13 +63,8 @@ export class ProductsController {
     @Body() dto: UpdateProductDto,
     @CurrentUser() user: any,
   ) {
-    return this.productsService.update(
-      id,
-      dto,
-      user.sub,
-    );
+    return this.productsService.update(id, dto, user.sub);
   }
-
 
   @Delete(':id')
   @UseGuards(ClerkGuard)
@@ -71,9 +72,6 @@ export class ProductsController {
     @Param('id') id: string,
     @CurrentUser() user: any,
   ) {
-    return this.productsService.remove(
-      id,
-      user.sub,
-    );
+    return this.productsService.remove(id, user.sub);
   }
 }

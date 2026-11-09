@@ -11,6 +11,7 @@ import {
   BusinessOffering,
   OfferingType,
 } from './schemas/business-offering.schema';
+
 import { CreateOfferingDto } from './dto/create-offering.dto';
 import { UpdateOfferingDto } from './dto/update-offering.dto';
 
@@ -39,7 +40,83 @@ export class OfferingsService {
 
     return modules[type];
   }
-  
+
+  private async getBusinessCategory(businessId: string) {
+    const business =
+      await this.businessesService.findById(businessId);
+
+    if (!business) {
+      throw new NotFoundException('Business not found');
+    }
+
+    const categoryValue = business.category as unknown;
+
+    const categoryId =
+      categoryValue !== null &&
+      typeof categoryValue === 'object' &&
+      '_id' in categoryValue
+        ? String(
+            (categoryValue as { _id: unknown })._id,
+          )
+        : String(categoryValue);
+
+    const category =
+      await this.categoriesService.findById(categoryId);
+
+    if (!category) {
+      throw new NotFoundException(
+        'Business category not found',
+      );
+    }
+
+    return category;
+  }
+
+  private async validateOfferingType(
+    businessId: string,
+    type: OfferingType,
+  ) {
+    const category =
+      await this.getBusinessCategory(businessId);
+
+    const requiredModule = this.getRequiredModule(type);
+    const enabledModules = category.modules ?? [];
+
+    if (!enabledModules.includes(requiredModule as any)) {
+      throw new BadRequestException(
+        `This business category does not support ${type}`,
+      );
+    }
+
+    return category;
+  }
+
+  /**
+   * Valida únicamente los campos dinámicos de la categoría.
+   * El precio se guarda en la propiedad principal "price".
+   */
+  private validateAttributes(
+    category: any,
+    rawAttributes: Record<string, any> = {},
+  ) {
+    const itemFields = (
+      category.itemFields ?? []
+    ).filter(
+      (field: { key: string }) => field.key !== 'price',
+    );
+
+    const customAttributes = Object.fromEntries(
+      Object.entries(rawAttributes).filter(
+        ([key]) => key !== 'price',
+      ),
+    );
+
+    return validateCustomFields(
+      itemFields,
+      customAttributes,
+    );
+  }
+
   async findActiveForFeed(limit = 10) {
     const safeLimit = Math.min(
       Math.max(limit, 1),
@@ -63,57 +140,16 @@ export class OfferingsService {
     );
   }
 
-  private async getBusinessCategory(businessId: string) {
-    const business = await this.businessesService.findById(businessId);
-
-    if (!business) {
-      throw new NotFoundException('Business not found');
-    }
-
-    const categoryValue = business.category as unknown;
-
-    const categoryId =
-      categoryValue !== null &&
-      typeof categoryValue === 'object' &&
-      '_id' in categoryValue
-        ? String((categoryValue as { _id: unknown })._id)
-        : String(categoryValue);
-
-    const category = await this.categoriesService.findById(categoryId);
-
-    if (!category) {
-      throw new NotFoundException('Business category not found');
-    }
-
-    return category;
-  }
-
-  private async validateOfferingType(
-    businessId: string,
-    type: OfferingType,
-  ) {
-    const category = await this.getBusinessCategory(businessId);
-    const requiredModule = this.getRequiredModule(type);
-    const enabledModules = category.modules ?? [];
-
-    if (!enabledModules.includes(requiredModule as any)) {
-      throw new BadRequestException(
-        `This business category does not support ${type}`,
-      );
-    }
-
-    return category;
-  }
-
   async create(
     businessId: string,
     clerkId: string,
     dto: CreateOfferingDto,
   ) {
-    const business = await this.businessesService.findOwnerBusiness(
-      businessId,
-      clerkId,
-    );
+    const business =
+      await this.businessesService.findOwnerBusiness(
+        businessId,
+        clerkId,
+      );
 
     if (!business) {
       throw new NotFoundException(
@@ -123,11 +159,11 @@ export class OfferingsService {
 
     const category = await this.validateOfferingType(
       businessId,
-      dto.type as OfferingType,
+      dto.type,
     );
 
-    const attributes = validateCustomFields(
-      category.itemFields,
+    const attributes = this.validateAttributes(
+      category,
       dto.attributes ?? {},
     );
 
@@ -138,8 +174,35 @@ export class OfferingsService {
     });
   }
 
+  /**
+   * Catálogo administrativo:
+   * devuelve todas las ofertas del negocio,
+   * tanto activas como inactivas.
+   */
+  async findAllByBusiness(businessId: string) {
+    const business =
+      await this.businessesService.findById(businessId);
+
+    if (!business) {
+      throw new NotFoundException('Business not found');
+    }
+
+    return this.offeringModel
+      .find({
+        business: business._id,
+      })
+      .sort({ createdAt: -1 })
+      .exec();
+  }
+
+  /**
+   * Catálogo público:
+   * devuelve únicamente las ofertas activas
+   * de un negocio que también esté activo.
+   */
   async findActiveByBusiness(businessId: string) {
-    const business = await this.businessesService.findById(businessId);
+    const business =
+      await this.businessesService.findById(businessId);
 
     if (!business || !business.active) {
       throw new NotFoundException('Business not found');
@@ -150,7 +213,8 @@ export class OfferingsService {
         business: business._id,
         active: true,
       })
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .exec();
   }
 
   async findOneByBusiness(
@@ -176,10 +240,11 @@ export class OfferingsService {
     clerkId: string,
     dto: UpdateOfferingDto,
   ) {
-    const business = await this.businessesService.findOwnerBusiness(
-      businessId,
-      clerkId,
-    );
+    const business =
+      await this.businessesService.findOwnerBusiness(
+        businessId,
+        clerkId,
+      );
 
     if (!business) {
       throw new NotFoundException(
@@ -196,29 +261,50 @@ export class OfferingsService {
       throw new NotFoundException('Offering not found');
     }
 
-    const nextType = (dto.type ?? offering.type) as OfferingType;
+    const nextType = (
+      dto.type ?? offering.type
+    ) as OfferingType;
 
-    const category = await this.validateOfferingType(
-      businessId,
-      nextType,
-    );
+    /*
+     * Si el tipo no cambia, se conserva el tipo existente.
+     * Si el usuario intenta cambiarlo, se valida el módulo
+     * permitido por la categoría del negocio.
+     */
+    const typeChanged =
+      dto.type !== undefined &&
+      dto.type !== offering.type;
+
+    const category = typeChanged
+      ? await this.validateOfferingType(
+          businessId,
+          nextType,
+        )
+      : await this.getBusinessCategory(businessId);
 
     let attributes = offering.attributes;
 
     if (dto.attributes !== undefined) {
-      attributes = validateCustomFields(
-        category.itemFields,
+      attributes = this.validateAttributes(
+        category,
         dto.attributes,
       );
     }
 
+    const updateData: Record<string, any> = {
+      ...dto,
+      type: nextType,
+      attributes,
+    };
+
+    // No permitir que "price" dentro de attributes
+    // sustituya el precio principal de la oferta.
+    if (updateData.attributes) {
+      delete updateData.attributes.price;
+    }
+
     return this.offeringModel.findByIdAndUpdate(
       offeringId,
-      {
-        ...dto,
-        type: nextType,
-        attributes,
-      },
+      updateData,
       {
         new: true,
         runValidators: true,
@@ -231,10 +317,11 @@ export class OfferingsService {
     offeringId: string,
     clerkId: string,
   ) {
-    const business = await this.businessesService.findOwnerBusiness(
-      businessId,
-      clerkId,
-    );
+    const business =
+      await this.businessesService.findOwnerBusiness(
+        businessId,
+        clerkId,
+      );
 
     if (!business) {
       throw new NotFoundException(
@@ -242,17 +329,18 @@ export class OfferingsService {
       );
     }
 
-    const offering = await this.offeringModel.findOneAndUpdate(
-      {
-        _id: offeringId,
-        business: business._id,
-      },
-      { active: false },
-      {
-        new: true,
-        runValidators: true,
-      },
-    );
+    const offering =
+      await this.offeringModel.findOneAndUpdate(
+        {
+          _id: offeringId,
+          business: business._id,
+        },
+        { active: false },
+        {
+          new: true,
+          runValidators: true,
+        },
+      );
 
     if (!offering) {
       throw new NotFoundException('Offering not found');

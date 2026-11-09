@@ -9,7 +9,11 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 
 import { OfferingsService } from './offerings.service';
 import { CreateOfferingDto } from './dto/create-offering.dto';
@@ -25,12 +29,29 @@ export class OfferingsController {
     private readonly offeringsService: OfferingsService,
   ) {}
 
+  /**
+   * Consulta pública del catálogo de un negocio.
+   * No requiere iniciar sesión.
+   */
   @Get()
-  findAll(@Param('businessId') businessId: string) {
-    return this.offeringsService.findActiveByBusiness(businessId);
+  @ApiOperation({
+    summary: 'Consultar el catálogo público de un negocio',
+  })
+  findAll(
+    @Param('businessId') businessId: string,
+  ) {
+    return this.offeringsService.findAllByBusiness(
+      businessId,
+    );
   }
-  
+
+  /**
+   * Consulta individual de un producto o servicio.
+   */
   @Get(':offeringId')
+  @ApiOperation({
+    summary: 'Consultar un producto o servicio',
+  })
   findOne(
     @Param('businessId') businessId: string,
     @Param('offeringId') offeringId: string,
@@ -41,6 +62,9 @@ export class OfferingsController {
     );
   }
 
+  /**
+   * Las operaciones de escritura siguen protegidas.
+   */
   @Post()
   @UseGuards(ClerkGuard)
   @ApiBearerAuth()

@@ -1,7 +1,6 @@
-
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 
 import OfferingCard from "./OfferingCard";
@@ -93,6 +92,13 @@ interface CurrentUser {
 
 const DEFAULT_AVATAR = "/images/default-avatar.jfif";
 const VISITOR_STORAGE_KEY = "stafe_visitor_id";
+
+// Tamaño de cada página de publicaciones. No es un tope: al llegar al
+// final de la lista se piden automáticamente las siguientes páginas.
+const PAGE_SIZE = 20;
+
+// Las ofertas comerciales se piden en una sola consulta.
+const OFFERINGS_LIMIT = 100;
 
 function getImageUrl(image?: ImageValue): string {
   if (typeof image === "string") {
@@ -187,7 +193,14 @@ export default function FeedList() {
 
   const [items, setItems] = useState<FeedItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+
+  const userIdRef = useRef<string | null>(null);
+  const knownPostIdsRef = useRef<Set<string>>(new Set());
+  const loadingMoreRef = useRef(false);
+  const sentinelRef = useRef<HTMLDivElement>(null);
 
   const loadPosts = useCallback(async () => {
     if (!isLoaded) return;
@@ -212,6 +225,8 @@ export default function FeedList() {
         }
       }
 
+      userIdRef.current = userId;
+
       // El visitante se identifica únicamente si no inició sesión.
       let visitorId: string | null = null;
 
@@ -227,7 +242,7 @@ export default function FeedList() {
 
       const postResponse = await apiFetch<FeedResponse>(
         token,
-        "/posts/feed?limit=10",
+        `/posts/feed?limit=${PAGE_SIZE}`,
         {
           method: "GET",
           headers: feedHeaders,
@@ -256,6 +271,10 @@ export default function FeedList() {
         );
       }
 
+      knownPostIdsRef.current = new Set(
+        backendPosts.map((post) => post._id),
+      );
+
       const postItems: FeedItem[] = backendPosts.map(
         (backendPost) => {
           const post = mapPost(backendPost);
@@ -283,7 +302,7 @@ export default function FeedList() {
       try {
         offerings = await apiFetch<BackendOffering[]>(
           token,
-          "/offerings/feed?limit=10",
+          `/offerings/feed?limit=${OFFERINGS_LIMIT}`,
           {
             method: "GET",
             headers: feedHeaders,
@@ -325,6 +344,7 @@ export default function FeedList() {
       ].sort((a, b) => b.date - a.date);
 
       setItems(combinedItems);
+      setNextCursor(postResponse.nextCursor ?? null);
     } catch (err) {
       console.error("Error cargando el feed:", err);
 
@@ -338,11 +358,110 @@ export default function FeedList() {
     }
   }, [getToken, isLoaded, isSignedIn]);
 
+  // Carga la siguiente página de publicaciones usando el cursor.
+  const loadMore = useCallback(async () => {
+    if (!nextCursor || loadingMoreRef.current) return;
+
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+
+    try {
+      const token = isSignedIn ? await getToken() : null;
+
+      const headers: Record<string, string> = {};
+
+      if (!isSignedIn && typeof window !== "undefined") {
+        const visitorId = localStorage.getItem(VISITOR_STORAGE_KEY);
+
+        if (visitorId) {
+          headers["X-Visitor-Id"] = visitorId;
+        }
+      }
+
+      const response = await apiFetch<FeedResponse>(
+        token,
+        `/posts/feed?limit=${PAGE_SIZE}&cursor=${encodeURIComponent(nextCursor)}`,
+        {
+          method: "GET",
+          headers,
+        },
+      );
+
+      const backendPosts = Array.isArray(response?.posts)
+        ? response.posts
+        : [];
+
+      // Se descartan publicaciones que ya estaban en pantalla.
+      const freshPosts = backendPosts.filter(
+        (post) => !knownPostIdsRef.current.has(post._id),
+      );
+
+      freshPosts.forEach((post) =>
+        knownPostIdsRef.current.add(post._id),
+      );
+
+      const userId = userIdRef.current;
+
+      const freshItems: FeedItem[] = freshPosts.map((backendPost) => {
+        const post = mapPost(backendPost);
+
+        post.isOwnPost =
+          backendPost.authorModel === "User" &&
+          !!userId &&
+          backendPost.author?._id === userId;
+
+        const timestamp = new Date(backendPost.createdAt).getTime();
+
+        return {
+          kind: "post" as const,
+          date: Number.isFinite(timestamp) ? timestamp : 0,
+          post,
+        };
+      });
+
+      if (freshItems.length > 0) {
+        setItems((current) =>
+          [...current, ...freshItems].sort((a, b) => b.date - a.date),
+        );
+      }
+
+      // Si el servidor repite la misma página, no hay más contenido.
+      setNextCursor(
+        freshItems.length > 0 ? (response?.nextCursor ?? null) : null,
+      );
+    } catch (err) {
+      console.error("No se pudo cargar más contenido:", err);
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  }, [nextCursor, isSignedIn, getToken]);
+
   useEffect(() => {
     if (isLoaded) {
       void loadPosts();
     }
   }, [isLoaded, isSignedIn, loadPosts]);
+
+  // Pide más publicaciones al acercarse al final de la lista.
+  useEffect(() => {
+    const element = sentinelRef.current;
+
+    if (!element || !nextCursor || loading) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void loadMore();
+        }
+      },
+      { rootMargin: "400px" },
+    );
+
+    observer.observe(element);
+
+    return () => observer.disconnect();
+  }, [nextCursor, loading, loadMore]);
 
   if (!isLoaded || loading) {
     return (
@@ -421,6 +540,15 @@ export default function FeedList() {
           />
         );
       })}
+
+      {nextCursor && (
+        <div
+          ref={sentinelRef}
+          className="p-6 text-center text-sm text-gray-400"
+        >
+          {loadingMore ? "Cargando más contenido..." : ""}
+        </div>
+      )}
     </section>
   );
 }

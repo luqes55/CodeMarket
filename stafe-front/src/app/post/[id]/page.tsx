@@ -11,19 +11,22 @@ import PostDetail, {
 } from "@/components/profile/PostDetail";
 
 export default function PostPage() {
-  const params = useParams();
+  const params = useParams<{ id: string }>();
+  const postId = params.id;
+
   const { getToken, isLoaded } = useAuth();
 
   const [post, setPost] =
     useState<PostDetailData | null>(null);
 
-  const [loading, setLoading] =
-    useState(true);
-
-  const [error, setError] =
-    useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
+    if (!isLoaded || !postId) return;
+
+    let cancelled = false;
+
     async function loadPost() {
       try {
         setLoading(true);
@@ -31,41 +34,43 @@ export default function PostPage() {
 
         const token = await getToken();
 
-        const postId = params.id;
+        const response = await apiFetch<PostDetailData>(
+          token,
+          `/posts/${postId}`,
+        );
 
-        const response =
-          await apiFetch<PostDetailData>(
-            token,
-            `/posts/${postId}`,
-          );
-
-        setPost(response);
-      } catch (error) {
+        if (!cancelled) {
+          setPost(response);
+        }
+      } catch (err) {
         console.error(
           "Error cargando publicación:",
-          error,
+          err,
         );
 
-        setError(
-          error instanceof Error
-            ? error.message
-            : "No se pudo cargar la publicación.",
-        );
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "No se pudo cargar la publicación.",
+          );
+          setPost(null);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
-    if (isLoaded && params?.id) {
-      loadPost();
-    }
-  }, [
-    isLoaded,
-    params,
-    getToken,
-  ]);
+    loadPost();
 
-  if (loading) {
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoaded, postId, getToken]);
+
+  if (!isLoaded || loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-white">
         <p className="text-sm text-gray-500">
@@ -84,8 +89,7 @@ export default function PostPage() {
           </h1>
 
           <p className="mt-2 text-sm text-gray-500">
-            {error ||
-              "La publicación no existe."}
+            {error || "La publicación no existe."}
           </p>
         </div>
       </main>

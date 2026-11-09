@@ -182,9 +182,10 @@ function SearchPageContent() {
       try {
         const token = await getToken();
 
+        // La ruta debe empezar con "/", igual que el resto de llamadas a la API.
         const response = await apiFetch<SearchResponse>(
           token,
-          `search?q=${encodeURIComponent(query)}`,
+          `/search?q=${encodeURIComponent(query)}`,
         );
 
         if (!cancelled) {
